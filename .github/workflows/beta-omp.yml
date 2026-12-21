@@ -1,0 +1,36 @@
+name: OMP beta validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/beta-omp.yml'
+      - 'scripts/beta-omp.sh'
+      - 'scripts/lib/ceo-waterfall.sh'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - name: Audit and exercise the isolated beta CLI
+        run: bash scripts/beta-omp.sh setup
+      - name: Check worker flags without model credentials
+        run: |
+          set -eu
+          .spin-beta/node_modules/.bin/omp --help > "$RUNNER_TEMP/help"
+          for flag in --config --cwd --no-session --append-system-prompt; do
+            grep -F -- "$flag" "$RUNNER_TEMP/help"
+          done
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('.spin-beta/package-lock.json') != ''
+        with:
+          name: beta-omp-resolution
+          path: .spin-beta/package-lock.json
+          include-hidden-files: true
+          retention-days: 7
