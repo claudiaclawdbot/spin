@@ -63,7 +63,7 @@ AGENT_HASH="$RUN_DIR/.workspace-ceo-agent.hash"    # content-hash gate for the b
 FORCE_EVERY="${WORKSPACE_CEO_FORCE_EVERY:-4}"       # force a brain run every N ticks
 
 mkdir -p "$RUN_DIR"
-TICK_COUNT=0
+TICK_COUNT=0; NEXT_FORCE=0
 
 # Inputs whose SUBSTANTIVE content should wake the CEO brain. We deliberately do
 # NOT watch AGENT_QUEUE.json (the dispatcher rewrites its timestamp every tick) or
@@ -72,6 +72,7 @@ TICK_COUNT=0
 # files, and HUMAN_QUEUE. content_changed() also strips volatile timestamp fields,
 # so refresh scripts touching STATE.json don't falsely wake the brain.
 watched_inputs() {
+  echo "$ROOT/org/GOALS.json"
   echo "$ROOT/org/ceo/APPROVALS.md" "$INBOX" "$ROOT/org/HUMAN_QUEUE.md"
   local p; for p in "$ROOT"/org/projects/*/STATE.json; do echo "$p"; done
 }
@@ -121,9 +122,14 @@ NODE
   # -- 3. CEO agent brain (change-gated) -----------------------------------
   echo
   FORCE=0
-  (( FORCE_EVERY > 0 && TICK_COUNT % FORCE_EVERY == 0 )) && FORCE=1
+  if (( FORCE_EVERY > 0 && SECONDS >= NEXT_FORCE )); then
+    FORCE=1
+    NEXT_FORCE=$((SECONDS + FORCE_EVERY * INTERVAL))
+  fi
   # content_changed updates the hash as a side effect, so evaluate it once.
-  GATE_OPEN=1; content_changed "$AGENT_HASH" $(watched_inputs) || GATE_OPEN=0
+  inputs=()
+  while IFS= read -r input; do inputs+=("$input"); done < <(watched_inputs)
+  GATE_OPEN=1; content_changed "$AGENT_HASH" "${inputs[@]}" || GATE_OPEN=0
   if (( FORCE == 1 || GATE_OPEN == 1 )); then
     REASON=$([[ $FORCE == 1 ]] && echo "scheduled" || echo "content changed")
     echo "[ceo] invoking agent brain ($REASON)…"
@@ -144,8 +150,8 @@ NODE
   LATEST="$(ls -t "$RUN_DIR"/workspace-ceo-agent-*.md 2>/dev/null | head -1)"
   [[ -n "$LATEST" ]] && tail -6 "$LATEST" | sed 's/^/  /' || echo "  (none yet)"
 
-  echo; echo "Next tick in ${INTERVAL}s  (Ctrl-C to stop)"
+  echo; echo "Next tick on change or in ${INTERVAL}s  (Ctrl-C to stop)"
   stop_if_requested
   TICK_COUNT=$((TICK_COUNT + 1))
-  sleep "$INTERVAL"
+  node "$ROOT/scripts/lib/wake.js" "$ROOT/org" "$INTERVAL" || sleep "$INTERVAL"
 done
