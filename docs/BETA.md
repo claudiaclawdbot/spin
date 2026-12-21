@@ -2,6 +2,12 @@
 
 Use a separate checkout and a fresh org. Keep the installed app and its global services on their current release. Do not point both drivers at the same working directory. This source preview does not change the production app version.
 
+[Change history](../CHANGELOG.md) · [Draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4)
+
+## Choose a workflow
+
+Use **goals** to track an outcome across several jobs. Use **missions** for an internal draft that needs a second project's review. The two workflows are independent. For an offline demonstration from the checkout, run `node --test tests/mission.test.js`. No provider credentials are needed.
+
 ## Try a goal
 
 After registering two projects named design and engineering, use the following commands from the checkout.
@@ -9,8 +15,8 @@ After registering two projects named design and engineering, use the following c
 ```sh
 scripts/org goal-add demo 'Ship a preview' --projects design,engineering --success 'Mobile and desktop checks pass'
 scripts/org brief
-scripts/org queue-job design build 'Prepare preview' --goal demo --id preview
-scripts/org queue-job engineering build 'Check preview' --goal demo --after preview
+scripts/org queue-job design implementation-worker 'Prepare preview' --goal demo --id preview
+scripts/org queue-job engineering read-only-worker 'Check preview' --goal demo --after preview
 scripts/org brief design
 scripts/org goal-review demo active 'Waiting for the mobile check'
 ```
