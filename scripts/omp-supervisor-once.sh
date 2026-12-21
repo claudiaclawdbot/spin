@@ -483,7 +483,8 @@ function dispatchQueuedJobs() {
         {
           OMP_JOB_ID: String(job.id),
           OMP_JOB_TYPE: String(job.type),
-          OMP_JOB_DESCRIPTION: String(job.description || ''),
+          OMP_JOB_DESCRIPTION: String(job.description || '') +
+            (job.goal_id ? '\nGoal: '+job.goal_id+' | Success criterion: '+job.success : ''),
           OMP_RESOURCE_CLASS: resourceClass,
           OMP_PROJECT_ID: String(job.project_id),
           OMP_RC_FILE: rcFile,
