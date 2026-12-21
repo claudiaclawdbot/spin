@@ -37,7 +37,11 @@ hard-fails, not the main product identity.
 
 ## One tick, in detail
 
-`workspace-ceo-tick.sh` loops forever (default every 900 s). Each tick:
+In the [source preview](BETA.md), the driver waits up to 900 seconds by default. It checks selected file timestamps every two seconds and wakes within about 30 seconds when jobs are running or queued. A dispatcher wake alone does not require a model call.
+
+The dispatcher stores business assignments, mission state and evidence with the queue under its existing lock. Delivery submits a draft and QA submits findings tied to its hash. After one correction, another rejection blocks the mission. A hash identifies the reviewed text and cannot establish whether the review was correct. Both workers share an OS account.
+
+Each tick:
 
 1. **Render** the cockpit — org state, provider status, inbox tail — to its pane.
 2. **Dispatch** (`omp-supervisor-once.sh`):
@@ -53,8 +57,8 @@ hard-fails, not the main product identity.
      or whose type isn't in that project's `allowed_job_types`;
    - update cmux status chips (display only — never executes through cmux).
 3. **Brain** (`workspace-ceo-agent.sh`) — *only if* watched inputs changed
-   (content hash over APPROVALS, INBOX, HUMAN_QUEUE, project STATE files, with
-   volatile timestamp fields stripped), or every Nth tick as a heartbeat. It calls
+   (content hash over APPROVALS, INBOX, HUMAN_QUEUE, GOALS and project STATE files, with
+   volatile timestamp fields stripped), or on a timed heartbeat (one hour by default). The first page of the Navigator brief is limited to 16 KiB. Instructions and pending approvals are separate. It calls
    the `org` CLI (never edits JSON by hand) to:
    - process human approvals (`org process-approval` moves them Pending → Processed);
    - decide each project's next step (`org queue-job`, `org set-handoff`, `org set-state`);
