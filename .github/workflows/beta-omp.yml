@@ -4,12 +4,16 @@ on:
     paths:
       - '.github/workflows/beta-omp.yml'
       - 'scripts/beta-omp.sh'
+      - 'scripts/lib/omp-beta-lock.json'
       - 'scripts/lib/ceo-waterfall.sh'
 permissions:
   contents: read
 jobs:
   compatibility:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -27,10 +31,3 @@ jobs:
           for flag in --config --cwd --no-session --append-system-prompt; do
             grep -F -- "$flag" "$RUNNER_TEMP/help"
           done
-      - uses: actions/upload-artifact@v7
-        if: always() && hashFiles('.spin-beta/package-lock.json') != ''
-        with:
-          name: beta-omp-resolution
-          path: .spin-beta/package-lock.json
-          include-hidden-files: true
-          retention-days: 7
