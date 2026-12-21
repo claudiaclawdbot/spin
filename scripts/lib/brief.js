@@ -35,7 +35,12 @@ function brief(org, project, offset=0) {
     return JSON.stringify({project,status:clip(state.status,100),next:clip(state.next_action,600),
       handoff:read(dir+'WORKSPACE_HANDOFF.md',1800,''),receipts:read(dir+'RECEIPTS.md',2600,'')});
   }
-  const jobs = read('AGENT_QUEUE.json',0,{jobs:[]}).jobs;
+  const queue = read('AGENT_QUEUE.json',0,{jobs:[]});
+  const jobs = queue.jobs;
+  const missions = (queue.missions||[]).filter(m=>m.status!=='accepted')
+    .map(m=>require('./mission').summary(m));
+  const recent = (queue.missions||[]).filter(m=>m.status==='accepted').slice(-3)
+    .map(m=>require('./mission').summary(m));
   const goals = read('GOALS.json',0,{goals:[]}).goals.filter(g=>g.status==='active');
   const rows = [];
   const byProject = new Map();
@@ -56,8 +61,8 @@ function brief(org, project, offset=0) {
       busy:!!current});
   }
   rows.sort((a,b)=>Number(b.attention)-Number(a.attention));
-  const items = [...goals.map(g=>({goal:g.id,objective:clip(g.objective,240),
-    success:clip(g.success,200),projects:g.projects,review:clip(g.reviews?.at(-1)?.evidence,180)})),...rows];
+  const items = [...missions,...goals.map(g=>({goal:g.id,objective:clip(g.objective,240),
+    success:clip(g.success,200),projects:g.projects,review:clip(g.reviews?.at(-1)?.evidence,180)})),...rows,...recent];
   const result = {total:items.length,offset,items:[],inbox:read('ceo/INBOX.md',2000,''),
     ownerQueue:read('HUMAN_QUEUE.md',1200,''),nextOffset:null};
   // Escape-heavy text must not consume the entire page.
