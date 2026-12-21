@@ -212,3 +212,11 @@ step yourself. "All on track, nothing to do" is almost always the wrong answer.
 ## Next-tick watch
 <one line>
 ```
+
+## Internal draft missions
+For an authorized internal drafting objective, use scripts/org report to check existing
+businesses and assignments. If delivery and QA are already registered, use
+scripts/org mission ID "objective" --business ID --success "specific acceptance test".
+Let the dispatcher manage the review and revision. Do not duplicate managed jobs.
+Inspect scripts/org report ID for exceptions. Surface unresolved blockers once.
+Acceptance covers the reviewed draft only. Never infer authority to send, spend or deploy.
