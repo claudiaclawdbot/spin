@@ -26,3 +26,19 @@ New prompt templates apply to new installations. Existing prompts are preserved.
 The opt-in source profile targets upstream v19.8.6 with Bun 1.4.4 or newer and npm. Run bash scripts/beta-omp.sh setup in a networked checkout. This copies the reviewed npm lock, audits it and installs with lifecycle scripts disabled. Run bash scripts/beta-omp.sh chat after setup and initialization. The profile requires a successful version check before launching.
 
 The bundled Mac app remains on the previous frozen graph. Before promoting, validate native addons, CLI options, config isolation and live provider fallback on macOS, then refresh the app vendor lock, metadata and checksums together. Do not release a DMG from this preview.
+
+## Internal draft missions
+
+The owner registers a business purpose and two existing SPIN project IDs. The delivery project must allow implementation-worker and the QA project must allow read-only-worker. Use separate, trusted project roots. The dispatcher can run one active mission per business. It does not contact customers.
+
+```sh
+scripts/org business agency 'Create internal web service proposals' --delivery studio --qa review
+scripts/org mission first-offer 'Draft a website offer' --business agency --success 'Include keyboard testing and avoid price commitments'
+scripts/org report first-offer
+```
+
+Use the normal workspace driver. Each supervisor invocation checks completed work and queues the next assignment. A delivery worker submits text through scripts/org submit draft on stdin. QA receives that text and submits pass or revise with findings. Both must still produce a normal completed queue receipt. One revision is allowed. Missing evidence, revoked permissions, interrupted launches, stale drafts and a second rejection require review. A blocked mission stays in history. Investigate its report before starting another ID.
+
+The web dashboard shows status and review feedback. The Navigator brief omits full drafts. Use scripts/org report ID for the draft and evidence history. Accepted means QA approved this exact draft. No commercial result, spending authority or permission to send follows from it. Existing goal and job commands still work independently. Roles describe workflow scope, not an OS security boundary. Workers run under the same account and must be trusted. The queue contains private drafts and review history.
+
+Run node --test tests/mission.test.js to reproduce an offline delivery, rejection, correction and approval. The test uses the real CLI and dispatcher, temporary projects and deterministic stand-ins for the two model sessions. It restarts the dispatcher on every tick.
