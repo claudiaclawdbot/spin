@@ -149,7 +149,25 @@ function goals() {
   if (data.version !== 1 || !Array.isArray(data.goals)) throw Error('invalid goals file');
   return data;
 }
+function missionCommand(action,p) {
+  const ops=require(path.join(selfDir,'lib','mission.js'));
+  if (action==='report') return ok(JSON.stringify(ops.report(readJSON(F.queue,{jobs:[]}),p.pos[0]),null,2));
+  const text=action==='submit'?readStdin().trim():'';
+  const result=withLock('queue',()=>{
+    const queue=readJSON(F.queue,{jobs:[],version:1});
+    const value=action==='submit' ? ops.submit(queue,process.env,p.pos[0],text)
+      : ops[action](queue,readJSON(F.harness).projects,p.pos,p.flags,nowISO());
+    queue.updated_at=nowISO();
+    writeJSONatomic(F.queue,queue);
+    return value;
+  });
+  ok(JSON.stringify(result));
+}
 const verbs = {
+  business(p) { missionCommand('business',p); },
+  mission(p) { missionCommand('start',p); },
+  submit(p) { missionCommand('submit',p); },
+  report(p) { missionCommand('report',p); },
   brief(p) {
     ok(brief(ORG,p.pos[0],Number(p.flags.offset || 0)));
   },
@@ -238,6 +256,7 @@ const verbs = {
       const q = readJSON(F.queue, { jobs: [] });
       const job = (q.jobs || []).find(entry => entry.id === id);
       if (!job) die(2, `job id "${id}" not found`);
+      if (job.mission_id) throw Error('managed assignments cannot be edited or requeued');
       if (!['queued', 'blocked'].includes(job.status))
         die(2, `job "${id}" cannot be updated while status is ${job.status}`);
       if (hasFlag(p.flags, 'description')) {
@@ -457,6 +476,9 @@ const verbs = {
 const [, , verb, ...rest] = process.argv;
 if (!verb || verb === 'help' || verb === '--help' || verb === '-h') {
   ok('org — SPIN state CLI. Verbs:');
+  ok('  business ID "purpose" --delivery PROJECT --qa PROJECT');
+  ok('  mission ID "internal draft objective" --business ID --success "criterion"');
+  ok('  report [mission-id]   submit draft|pass|revise (worker stdin only)');
   ok('  brief [project] [--offset N]   goal-add ID "objective" --projects id[,id] --success "result"');
   ok('  goal-review ID active|paused|achieved "evidence"   queue-job accepts --goal ID');
   ok('  queue-job <project> <type> "<desc>" [--max-runtime SEC] [--after ID[,ID...]]');
