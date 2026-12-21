@@ -28,7 +28,8 @@ spin_resolve_binary() {
   local name="$1" upper envvar override dir
   upper="$(_spin_upper "$name")"
   envvar="SPIN_${upper}_BIN"
-  eval "override=\${$envvar:-}"
+  case "$upper" in *[!A-Z0-9_]*|'') return 1 ;; esac
+  override="${!envvar:-}"
   if [ -n "$override" ] && [ -x "$override" ]; then
     printf '%s\n' "$override"
     return 0
