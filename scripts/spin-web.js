@@ -363,6 +363,11 @@ ${message ? `<section><strong class="ok">${escapeHTML(message)}</strong></sectio
 <section><h2>Pending Decisions</h2><ul>${pending.map(line => `<li>${escapeHTML(line)}</li>`).join('') || '<li class="muted">No pending approvals.</li>'}</ul>
 <form method="post" action="/decision"><input type="hidden" name="csrf" value="${escapeHTML(CSRF_TOKEN)}"><input name="item" placeholder="Manual approval text"><div style="display:flex;gap:6px;margin-top:8px"><button name="action" value="APPROVE">Approve</button><button name="action" value="DECLINE">Decline</button><button name="action" value="ASK">Ask</button></div></form></section>
 </div>
+${queue.missions?.length ? `<section><h2>Business missions</h2><ul>${[...queue.missions].reverse()
+  .sort((a,b)=>Number(a.status==='accepted')-Number(b.status==='accepted')).slice(0,12)
+  .map(m=>`<li><strong>${escapeHTML(m.team.id)} / ${escapeHTML(m.id)}</strong>
+    · ${escapeHTML(m.status)} · round ${escapeHTML(String(m.round))}
+    <br>${escapeHTML(m.objective)}<br>${escapeHTML(m.reason||m.feedback||'Awaiting evidence')}</li>`).join('')}</ul></section>` : ''}
 <section><h2>Jobs</h2><p class="resource-line"><strong>Dispatcher:</strong> <span class="muted">${escapeHTML(dispatch)}</span><br><strong>Current resources:</strong> <span class="muted">${escapeHTML(resources)}</span></p><div class="job-columns"><div class="lane"><h3>Running</h3>${jobList(running, 'No running jobs.')}</div><div class="lane"><h3>Queued</h3>${jobList(queued.slice(0, 8), 'No queued jobs.')}</div><div class="lane"><h3>Needs Attention</h3>${jobList(problems, 'Nothing needs attention.')}</div></div><div class="completed-line"><strong>Recently completed:</strong> <span class="muted">${completed.length ? completed.map(job => escapeHTML(job.id)).join(' · ') : 'none'}</span></div></section>
 <section><h2>Projects</h2><div class="grid">${active.map(p => {
     const id = p.project || p.id || '?';
