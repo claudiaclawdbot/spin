@@ -37,3 +37,7 @@ org/projects/*
 
 # OS noise
 .DS_Store
+
+org/GOALS.json*
+
+/.spin-beta/
