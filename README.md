@@ -27,6 +27,12 @@
   <a href="docs/assets/spin-public-beta-demo.mp4">Watch the short product demo</a>
 </p>
 
+## Source preview
+
+The [organizational memory beta](docs/BETA.md) adds scoped Navigator briefs, persistent goals and two-project draft review. These changes are available in [draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4). The Mac download above remains Beta 5.
+
+[Change history and earlier release notes](CHANGELOG.md)
+
 ## Overview
 
 SPIN is a local orchestration app for developers, founders, and small product
