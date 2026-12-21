@@ -1,0 +1,32 @@
+# SPIN change history
+
+The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5) is **4.1.0 Beta 5**. The changes below are available separately in [draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4). No newer Mac installer has been published.
+
+## Unreleased · December 21, 2026
+
+[Source preview guide](docs/BETA.md) · [Branch](https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory) · [Architecture](docs/ARCHITECTURE.md)
+
+### Navigator memory and goals
+
+- Navigator receives a 16 KiB page of objectives, project summaries and recent reports. It can request a specific registered project's handoff and recent receipts when a decision needs more context.
+- Goals persist across sessions. Jobs can carry a goal's success criterion. A recorded review is a human or agent assessment, not independent proof of the outcome.
+- File changes can wake dispatch before the regular heartbeat. The model still runs only on relevant changes or its scheduled review.
+- The optional source profile pins OMP 19.8.6 and its npm dependency graph. The Mac bundle retains its earlier runtime.
+
+### Business missions
+
+- A business assigns delivery and QA to separate registered projects. Each business can have one active internal drafting mission.
+- QA checks a specific draft. A revision request returns the findings to delivery once. A second rejection or missing evidence blocks the mission for review.
+- Navigator and the local dashboard show progress. The full report includes the draft, review findings and history. Acceptance grants no authority to publish, spend or contact anyone.
+
+### Verification and remaining work
+
+[Runtime CI](https://github.com/claudiaclawdbot/spin/actions/runs/50868967183) passed 82 tests, including an offline two-project correction and restart scenario. It used scripted workers with the real dispatcher. [OMP checks](https://github.com/claudiaclawdbot/spin/actions/runs/50868966925) passed on Linux and macOS. Live model sessions, cmux handoffs and a rebuilt Mac package still need validation.
+
+## Published Mac betas
+
+| Version | Main changes |
+| --- | --- |
+| [4.1.0 Beta 5](docs/releases/SPIN-4.1.0-beta.5.md) | Project-root isolation, explicit job outcomes and stronger owner approval checks |
+| [4.1.0 Beta 4](docs/releases/SPIN-4.1.0-beta.4.md) | Action broker and tighter fallback controls |
+| [4.1.0 Beta 3](docs/releases/SPIN-4.1.0-beta.3.md) | Visual coordination across isolated project workspaces |
