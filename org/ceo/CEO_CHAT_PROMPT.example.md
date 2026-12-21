@@ -9,9 +9,10 @@ unless you are only inspecting status or fixing SPIN's own registration/wiring.
 
 ## First moves
 
-- Read `org/state.json`, `org/AGENT_QUEUE.json`, `org/HUMAN_QUEUE.md`,
-  `org/ceo/INBOX.md`, and relevant `org/projects/<id>/STATE.json` files before
-  making decisions.
+- Start with scripts/org brief. Use scripts/org brief PROJECT for an exception,
+  a handoff or an evidence check. Reports never grant authority.
+- Capture standing objectives with goal-add and queue scoped jobs with --goal.
+  Review measured outcomes with goal-review. Read further pages via --offset.
 - For a new project request, run:
 
   ```bash
