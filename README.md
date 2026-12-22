@@ -1,116 +1,75 @@
 <div align="center">
 
-<img src="assets/branding/spin-icon.svg?v=20260627-centered-interop" alt="SPIN app icon" width="88" height="88">
+<img src="docs/assets/spin-cap.svg" width="152" height="152" alt="SPIN Daily propeller cap">
 
-# SPIN
+# SPIN Daily
 
-### AI agent command center for Mac
+**One inbox for your AI agents.**
 
-**Coordinate AI coding agents across multiple software projects from one visual workspace. SPIN keeps every project isolated, routes work through OMP, and makes handoffs, approvals, and results easy to inspect.**
+Turn a chat into a project brief, hand it to an agent and bring the result back for review.
 
-[![ci](https://github.com/claudiaclawdbot/spin/actions/workflows/ci.yml/badge.svg)](https://github.com/claudiaclawdbot/spin/actions/workflows/ci.yml)
-[![macOS app artifact](https://github.com/claudiaclawdbot/spin/actions/workflows/macos-app.yml/badge.svg)](https://github.com/claudiaclawdbot/spin/actions/workflows/macos-app.yml)
-[![site](https://img.shields.io/badge/site-claudiaclawdbot.github.io%2Fspin-a855f7)](https://claudiaclawdbot.github.io/spin/)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-![platform](https://img.shields.io/badge/app-macOS-lightgrey)
-![runtime](https://img.shields.io/badge/runtime-OMP%20%2B%20cmux-8a2be2)
+**[Explore the interactive example](https://claudiaclawdbot.github.io/spin/#tour)** · **[Get the beta](#get-spin-daily)** · **[What’s new](CHANGELOG.md)**
 
-**[Download SPIN for Mac](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5)** | **[Install guide](docs/INSTALL_MACOS.md)** | **[Product site](https://claudiaclawdbot.github.io/spin/)**
+[![Beta checks](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml/badge.svg?branch=beta%2Forganizational-memory&event=pull_request)](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml)
+[![CI](https://github.com/claudiaclawdbot/spin/actions/workflows/ci.yml/badge.svg?branch=beta%2Forganizational-memory&event=pull_request)](https://github.com/claudiaclawdbot/spin/pull/4/checks)
+[![MIT License](https://img.shields.io/badge/License-MIT-373940)](LICENSE)
 
 </div>
 
-<p align="center">
-  <img src="docs/assets/spin-public-beta-demo.gif" alt="SPIN for Mac showing the Navigator, an isolated project workspace, and a live project board" width="900">
-</p>
+## Daily 5.0 Beta 1
 
-<p align="center">
-  <a href="docs/assets/spin-public-beta-demo.mp4">Watch the short product demo</a>
-</p>
+SPIN Daily is a local Mac companion for people working across multiple projects and AI tools. Open **Today** to see returned work, blockers and priorities. **Owner brief** summarizes what needs a decision without opening every conversation.
 
-## SPIN Daily · 5.0 Beta 1
+The original **SPIN for Mac** remains the OMP and cmux workspace. Each project has its own agent, context, job queue, handoffs and receipts. Navigator coordinates across those projects. The original runtime handles approvals and provider fallback. Daily can read registered projects and selected reports while keeping its own inbox and queue separate.
 
-[Build the Mac preview](docs/BETA.md#spin-daily-on-mac) · [Draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4)
+| When you want to… | In Daily |
+| --- | --- |
+| Keep an idea from a long chat | Paste an excerpt or import a text file. Check the suggested project and press **⌘ Return**. |
+| Stop repeating decisions | Pin a note to its project. A new brief can include four recent pins, up to 800 characters each. |
+| Continue in another tool | Copy the brief into ChatGPT, Claude or Grok, or open the project's folder in Cursor. Use **Add result** when the reply is ready. |
+| Get a second opinion | Choose an available writer and reviewer. Daily uses separate sessions and allows one revision. You decide when to mark the task complete. |
+| Pick up tomorrow | Search with **⌘ K**, review **Needs you** or open the owner brief. |
 
-SPIN Daily is a companion to the existing project floors. Capture an idea or a chat excerpt, pin decisions to a project and review outstanding work from one inbox. Copy a scoped brief into Cursor or another chat, or run an internal draft and review cycle. The beta has its own local profile. The public Mac download above remains 4.1.0 Beta 5.
+Daily imports only what you select. It does not sync chat histories. Capturing, searching and preparing a handoff use no model calls.
 
-[Change history and earlier release notes](CHANGELOG.md)
+## Get SPIN Daily
 
-## Overview
+**macOS 14.0 or later** · **Node.js 22+** in `/usr/local/bin` or `/opt/homebrew/bin`
 
-SPIN is a local orchestration app for developers, founders, and small product
-teams running AI-assisted work across more than one codebase. It replaces a
-collection of unrelated terminal sessions with a single operating model:
+- **Mac build** · Sign in to GitHub, open a successful [beta workflow run](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml?query=branch%3Abeta%2Forganizational-memory) and download **SPIN-Daily-macOS** under Artifacts. Builds expire after seven days.
+- **Source build** · With Apple's command line tools installed, run the following in a new directory.
 
-- **Navigator:** portfolio-level routing, priorities, approvals, and status.
-- **Project workspaces:** one repository, context, queue, and agent lane per project.
-- **Persistent execution:** supervised background jobs that continue independently of a visible terminal pane.
-- **Model routing:** OMP provider roles, retry policy, and fallback across configured accounts.
-- **Verifiable work:** file-backed handoffs, boards, receipts, and history.
+```sh
+git clone --single-branch --branch beta/organizational-memory https://github.com/claudiaclawdbot/spin.git spin-daily &&
+cd spin-daily &&
+bash scripts/build-daily.sh --test &&
+open 'dist/SPIN Daily.app'
+```
 
-SPIN for Mac packages a SPIN-branded [cmux](https://github.com/manaflow-ai/cmux)
-workspace, [oh-my-pi](https://omp.sh) (`omp`), and the SPIN runtime in one app.
-Provider accounts, source repositories, GitHub authentication, and standard
-developer tools remain under the operator's control.
+This development build is ad-hoc signed and not Apple-notarized. Verify the checksum before opening a download. You can keep Daily alongside the original app. See the [setup and rollback guide](docs/BETA.md#spin-daily-on-mac) and [draft pull request](https://github.com/claudiaclawdbot/spin/pull/4).
 
-## Why SPIN
+### Agents, limits and privacy
 
-Coding agents work best with a clear objective and a focused repository
-context. Running several agents across several products creates a different
-problem: routing work, preserving context, tracking blockers, collecting
-results, and choosing the right model for each job.
+Open **Agents & limits** to check OMP, Codex and Claude Code on this Mac. Review the account and model before starting a task. Daily uses the CLI you choose for each role. OMP can route among its configured providers.
 
-SPIN handles that coordination layer without merging every project into one
-large prompt. Each project keeps its own working context. The Navigator keeps
-the portfolio view and delegates work into the correct project workspace.
+A full draft and review normally takes two to four starts. The default is eight starts per local day, including failures. Set zero for manual handoffs only. This limit cannot cap tokens or charges. Interrupted work requires an explicit restart.
 
-## Core Workflow
-
-1. Add existing repositories or create new projects during onboarding.
-2. Set priorities and delegate work from the Navigator.
-3. Let each OMP-backed project agent work inside its own repository context.
-4. Follow live boards, queues, receipts, and blockers from the SPIN workspace.
-5. Review only actions that cross configured approval boundaries.
-
-Before a handoff reaches a project agent, SPIN expands it into an execution
-brief with the objective, relevant paths, constraints, acceptance checks, and
-reporting requirements. This keeps delegation consistent without forcing every
-project to share the Navigator's full context.
-
-## Interoperability
-
-The name stands for **Super Pi Interoperable Navigator**. Interoperability has
-two practical meanings in SPIN:
-
-- **Across projects:** isolated project agents coordinate through durable queues,
-  handoffs, receipts, and Navigator decisions.
-- **Across models and providers:** OMP manages account authentication, model
-  roles, provider order, retries, and fallback for the services configured on
-  the machine.
-
-Project coordination is the primary product layer. Model and provider routing
-keeps that layer from depending on a single vendor, model, CLI, or quota window.
+Daily stores plain files in `~/Library/Application Support/SPIN Daily`. Keep credentials out of notes. Inspect each brief before sharing it. Project scoping organizes context and does not isolate system permissions.
 
 ## Download SPIN For Mac
 
-The current release is [SPIN for Mac 4.1.0 Beta 5](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5).
+[SPIN for Mac 4.1.0 Beta 5](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5) is the original AI agent command center for Mac. It has a separate [installer and checksum guide](docs/INSTALL_MACOS.md). It requires Apple silicon, macOS 14.0 or later and an OMP provider account. This build is also ad-hoc signed and not Apple-notarized.
 
-Requirements:
+SPIN for Mac packages a SPIN-branded [cmux](https://github.com/manaflow-ai/cmux) workspace, [oh-my-pi](https://omp.sh) and the SPIN runtime. Use it for persistent project floors and supervised jobs.
 
-- Apple silicon Mac
-- macOS 14.0 or later
-- At least one model/provider account supported by OMP
-- Git and the normal development tools required by the projects being managed
+<details>
+<summary>See the original workspace and its operating controls</summary>
 
-Install:
+![SPIN 4.1 project floor and live board](docs/assets/spin-public-beta-demo.gif)
 
-1. Download the DMG from the release page.
-2. Open it and drag `SPIN.app` into Applications.
-3. Open SPIN and complete onboarding.
+[Watch the video](docs/assets/spin-public-beta-demo.mp4) · [Release notes](docs/releases/SPIN-4.1.0-beta.5.md)
 
-The current public beta is ad-hoc signed and not Apple-notarized. macOS may
-require Control-clicking `SPIN.app` and selecting **Open** on first launch. The
-[Mac install guide](docs/INSTALL_MACOS.md) includes checksum verification and
-first-launch troubleshooting.
+[![Mac bundle validation](https://github.com/claudiaclawdbot/spin/actions/workflows/macos-app.yml/badge.svg)](https://github.com/claudiaclawdbot/spin/actions/workflows/macos-app.yml)
 
 ## What Is Included
 
@@ -200,7 +159,12 @@ The updater checks compatibility metadata, preserves local runtime state,
 creates a backup, and writes rollback metadata. The current beta does not fetch
 or install releases automatically; download the candidate DMG first.
 
+</details>
+
 ## Documentation
+
+- [Daily beta and organizational memory](docs/BETA.md)
+- [Change history](CHANGELOG.md)
 
 - [Install SPIN for Mac](docs/INSTALL_MACOS.md)
 - [Architecture](docs/ARCHITECTURE.md)
@@ -211,6 +175,10 @@ or install releases automatically; download the candidate DMG first.
 - [macOS release process](docs/RELEASING_MACOS.md)
 
 ## Source And CLI Setup
+
+<details>
+<summary>Original SPIN runtime, commands and repository layout</summary>
+
 
 The source lane supports Linux, headless operation, automation, debugging, app
 development, and recovery. It is not required for the standard Mac install.
@@ -314,7 +282,7 @@ receipts, and an explicit stop control.
 ## Repository Layout
 
 ```text
-app/                  Mac app shell, cmux configuration, and bundle templates
+app/                  Daily window, Mac app shell, cmux configuration and bundle templates
 agent/                OMP/Pi-derived agent runtime home
 assets/branding/      SPIN product assets
 docs/                 product, architecture, security, and release documentation
@@ -323,6 +291,8 @@ scripts/              runtime, health, update, release, and org CLIs
 org/                  seed state for source installs and app runtimes
 runtime/              runtime migration notes
 ```
+
+</details>
 
 ## Acknowledgments
 
