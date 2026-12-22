@@ -16,6 +16,27 @@ cp app/daily/{index.html,daily.js} docs/assets/spin-cap.svg "$res/ui/"
 cp scripts/org "$res/scripts/"
 cp scripts/lib/{daily,daily-workers,brief,job-attention,mission,spin-runtime}.js "$res/scripts/lib/"
 cp LICENSE "$res/"
+# Fixed Terminal launchers share the same executable resolution as the worker.
+mkdir "$res/connect"
+for provider in omp codex claude; do
+  launcher="$res/connect/$provider.command"
+  cat > "$launcher" <<'LAUNCHER'
+#!/bin/bash -p
+set -eu
+cd -P -- "${0%/*}/.."
+provider="${0##*/}"
+for node in "$PWD/bin/node" /usr/local/bin/node /opt/homebrew/bin/node; do
+  if [[ -x "$node" ]]; then
+    exec /usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/usr/bin:/bin LANG="${LANG:-en_US.UTF-8}" \
+      TERM="${TERM:-xterm-256color}" TMPDIR="${TMPDIR:-/tmp}" "$node" "$PWD/scripts/lib/daily-workers.js" "${provider%.command}"
+  fi
+done
+echo 'Install Node.js 22 or newer, then reopen SPIN Daily.' >&2
+exit 1
+LAUNCHER
+  chmod 755 "$launcher"
+  bash -n "$launcher"
+done
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -23,7 +44,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>dev.spin.daily</string>
 <key>CFBundleExecutable</key><string>Daily</string>
 <key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>50003</string>
+<key>CFBundleVersion</key><string>50004</string>
 <key>CFBundleIconFile</key><string>SPIN</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
