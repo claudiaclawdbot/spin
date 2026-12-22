@@ -68,96 +68,195 @@ function projectOptions(auto=false){
     board.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
 }
 function tile(p){
-  return `<span class="projectIcon" data-tone="${board.projects.indexOf(p)%5}">${esc(p.name[0]?.toUpperCase())}</span>`;
+  return `<span class="projectIcon" data-tone="${board.projects.indexOf(p)%4}">${esc(p.name[0]?.toUpperCase())}</span>`;
+}
+let projectOpen=false, routeTimer, routeID=0, setupKey='', checking, saving=false;
+const signed=a=>a.ready&&a.key!=='omp';
+const agentAction=a=>!a.installed?'Install':a.key==='omp'?'Set up':a.ready?'Account':'Sign in';
+const dot=a=>`<i class="dot ${signed(a)?'on':a.installed?(a.key==='omp'?'check':'off'):''}" aria-hidden="true"></i>`;
+function connectionRows(){
+  return board.runners.map(a=>`<div class="row agent">${dot(a)}<div class="grow">
+    <strong>${names[a.key]}</strong> <small>${esc(a.detail)} ${a.version?' · '+esc(a.version):''}</small></div>
+    ${button('connect',signed(a)?'Sign in again':agentAction(a),'quiet small',a.key)}</div>`).join('')||'<p>Checking installed agents…</p>';
+}
+function drawDock(){
+  $('agents').innerHTML=board.runners.map(a=>{
+    const status=signed(a)?'Signed in':agentAction(a);
+    return button(signed(a)?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
+  }).join('')||button('settings','Checking agents…');
+  const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
+  $('queue').innerHTML=button('settings',`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
+    button('pause',board.paused?'Resume queue':'Pause queue',board.paused?'warn':'quiet');
+  if ($('connections')) $('connections').innerHTML=connectionRows();
+}
+function optionsPanel(){
+  modal('Agents & limits',`<div id="connections">${connectionRows()}</div>
+    <div class="box" id="setupNote">${setupKey?setupText(setupKey):'Sign-in opens the selected tool in Terminal. OMP manages its own provider and model. Check your account and quota before starting.'}</div>
+    <div class="row between"><h3>Open a workspace</h3>${button('recheck',icon('refresh')+' Recheck agents','accent small')}</div>
+    <div class="row wrap">${['ChatGPT','Claude','Cursor','Grok'].map(key=>button('launch',key+icon('open'),'quiet grow',key)).join('')}</div>
+    <p>These shortcuts open the app or website without sending a brief. Signing in to a website does not connect its CLI.</p>
+    <label class="section">Maximum agent starts per local day<input id="limit" type="number" min="0" max="40" step="1" required value="${board.limit}"></label>
+    <p>${board.used} used today. Each attempt counts, even on failure. This limit cannot cap tokens or provider charges. Zero keeps handoffs manual.</p>
+    ${button('setLimit','Save limit','primary')}`);
+}
+function setupText(key){
+  return key==='omp'?'In OMP, enter /login to connect a provider, then /model to choose a model. Daily can check the CLI but cannot verify which account OMP will use.':
+    'Finish '+names[key]+' sign-in in Terminal and your browser. Return here to recheck. Never paste a login code into Daily.';
+}
+async function checkAgents(){
+  if (!checking) checking=call('probe').then(result=>{
+    draw(result);
+    const a=board.runners.find(r=>r.key===setupKey);
+    if (a) setupKey='';
+    if (a && signed(a)) {
+      const message=names[a.key]+' sign-in detected';
+      if ($('setupNote')) $('setupNote').textContent=message;
+      toast(message);
+    }
+  }).finally(()=>{checking=null;});
+  return checking;
+}
+window.addEventListener('spin-active',()=>{
+  if (setupKey && board) checkAgents().catch(e=>toast(e.message));
+});
+async function launch(key,p){
+  if (key==='Cursor') {
+    try { await call('editor',p?{project:p.id}:{}); }
+    catch {
+      modal('Open Cursor',`<p>Daily could not open Cursor. Check /Applications/Cursor.app${p?' and the project folder':''}. Your work is still in Daily.</p>${button('service','Cursor downloads '+icon('open'),'quiet','install-cursor')}`);
+      return false;
+    }
+  } else await call('service',{key});
+  return true;
+}
+function hint(){
+  clearTimeout(routeTimer);
+  const token=++routeID, text=$('capture').value.trim(), to=$('target').value;
+  $('capture').style.height='auto';
+  $('capture').style.height=$('capture').scrollHeight+'px';
+  $('route').hidden=true;
+  if (!text) return;
+  routeTimer=setTimeout(async()=>{
+    try {
+      const id=to==='auto'?await call('suggest',{text}):to;
+      if (token!==routeID) return;
+      const p=project(id),count=p?Math.min(4,items(id).filter(c=>c.pin&&c.text!==text).length):0;
+      $('route').textContent=(p?('Saving to '+p.name+(count?' · '+count+' recent pin'+(count===1?'':'s')+' available for the brief':'')):'Saving to Inbox · choose a project to include its notes')+' · Local preview';
+      $('route').hidden=false;
+    } catch (err) { if (token===routeID) toast(err.message); }
+  },180);
 }
 function navigate(key) {
-  view=key;selected='';$('search').value='';$('target').innerHTML=projectOptions(true);
-  $('target').value=project(key)?key:'auto';
+  view=key; selected=''; projectOpen=false; $('search').value='';
+  if (!$('capture').value.trim()) $('target').value=project(key)?key:'auto';
   $('center').scrollTop=0; draw(board);
 }
 function draw(next) {
   board=next;
-  const target=$('target').value||($('target').options.length?'':'auto');
+  const target=$('target').options.length?$('target').value:'auto';
   $('target').innerHTML=projectOptions(true);
-  $('target').value=target;
+  $('target').value=target==='auto'||project(target)?target:'';
   const nav=(key,title)=>button('nav',title+`<small>${items(key).length||''}</small>`,key===view?'current':'',key);
   $('nav').innerHTML=Object.entries(labels).map(([key,label])=>nav(key,icon(key)+`<span class="grow">${label}</span>`)).join('');
   $('projects').innerHTML=board.projects.map(p=>nav(p.id,tile(p)+`<span class="grow ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>`)).join('')||button('folder','＋ Connect folder');
   $('bottom').innerHTML=button('owner',icon('note')+'Owner brief')+button('settings',icon('agents')+'Agents & limits')+button('spin',icon('open')+'Open SPIN floors');
-  drawList(); drawSide();
+  drawList(); drawSide(); drawDock(); hint();
+}
+function nextAction(c){
+  if (!c) {
+    const alert=board.projects.find(p=>p.attention);
+    const label=alert?esc(alert.name)+' · '+alert.attention+' floor alert'+(alert.attention===1?'':'s'):
+      board.projects.length?'Ready for your next idea':'Connect a project to start saving notes';
+    const action=alert?button('floor','View receipts','quiet small',alert.id):
+      board.projects.length?button('new','New task','quiet small'):button('folder','Connect folder','quiet small');
+    return `<div class="focus row between wrap"><span class="row accent">${icon('spark')}<b>Navigator</b><span class="ellipsis small">${label}</span></span>${action}</div>`;
+  }
+  const p=project(c.project);
+  const [label,op,desc]=c.status==='review'?['Review result','select',c.result||c.feedback||c.draft]:
+    c.status==='blocked'?['Resolve blocker','select',c.reason]:
+    c.status==='waiting'?['Add result','quickReturn','Bring back the reply to review it in this project.']:
+    active(c)?['View run','select',board.paused?'Queue paused. Resume below to continue.':c.phase==='qa'?'The reviewer is checking the draft.':'Follow this run or stop it.']:
+    ['Delegate…','quickBrief','Check the brief and choose a writer and reviewer.'];
+  return `<div class="focus stack">
+    <div class="row between"><span class="row accent">${icon('spark')}<b>Navigator</b><span class="ellipsis small">${esc(p?.name||'Inbox')}</span></span>${badge(c)}</div>
+    ${button('select',`<span class="title">${esc(c.text)}</span><p>${esc(desc||'Check the latest work.')}</p>`,'recommend',c.id)}
+    <div class="row wrap">${button(op,label+icon('right'),'primary small',c.id)}
+    ${c.status==='open'?button('quickCopy','Hand off…','quiet small',c.id):''}
+    ${button('owner','Owner brief','accent small')}</div></div>`;
 }
 function drawList(){
-  const q=$('search').value.trim().toLowerCase();
-  const p=project(view);
-  $('heading').innerHTML=`<div class="row between"><h1>${q?'Search':esc(labels[view]||p?.name||'Work')}</h1>${p?button('editor','Open in Cursor '+icon('open'),'quiet',p.id):''}</div>`;
-  const rank=c=>needs(c)?0:c.star?1:active(c)?2:c.status==='open'?3:4;
+  const q=$('search').value.trim().toLowerCase(),p=project(view);
+  $('heading').innerHTML=`<h1>${q?'Search':esc(labels[view]||p?.name||'Work')}</h1>`;
+  const rank=c=>needs(c)?0:c.star?1:active(c)?2:c.status==='waiting'?3:c.pin?5:4;
   const rows=q?board.cards.filter(c=>[c.text,c.source,c.result,c.draft,c.feedback,project(c.project)?.name].join(' ').toLowerCase().includes(q)):items(view);
-  rows.sort((a,b)=>(view==='today'?rank(a)-rank(b):0)||b.updated.localeCompare(a.updated));
-  const portfolio=!q && !rows.length && view==='today' && board.projects.length;
-  $('summary').innerHTML=`<div class="row between"><h2>${portfolio?'Project overview':q?'Results':view==='today'?'Up next':'Work'}</h2><small>${portfolio?board.projects.length+' connected':rows.length+' items'}</small></div>`;
+  const today=!q&&view==='today';
+  rows.sort((a,b)=>(today?rank(a)-rank(b):0)||b.updated.localeCompare(a.updated));
+  const first=today&&rows.find(c=>!c.pin||c.status!=='open'||c.star);
+  const portfolio=today&&!rows.length&&board.projects.length;
+  const rest=first?rows.filter(c=>c.id!==first.id):rows;
+  $('navigator').innerHTML=today?nextAction(first):!q&&p?`<div class="row wrap between">
+    ${button('project',icon('note')+' Project memory'+(p.attention?' · '+p.attention+' floor alerts':''),'quiet')+button('editor','Open in Cursor '+icon('open'),'quiet',p.id)}</div>`:'';
+  const title=portfolio?'Project overview':q?'Results':today?(rest.length&&rest.every(c=>c.pin)?'Pinned notes':'Up next'):'Work';
+  $('summary').innerHTML=first&&!rest.length?'':`<div class="row between"><h2>${title}</h2><small>${portfolio?board.projects.length+' connected':rest.length+' item'+(rest.length===1?'':'s')}</small></div>`;
   if (portfolio) {
     $('list').innerHTML=board.projects.map(p=>button('nav',tile(p)+`<span class="grow ellipsis">${esc(p.name)}<small>${p.source?esc(p.source):'Local folder'}</small></span><small>${p.attention?p.attention+' floor alerts':p.running?p.running+' active':'Open project'}</small>${icon('right')}`,'item',p.id)).join('');
     return;
   }
-  $('list').innerHTML=rows.map(c=>button('select',`<span class="purple">${c.star?'★':icon(c.pin?'note':needs(c)?'review':underway(c)?'waiting':c.status==='done'?'done':'inbox')}</span><span class="grow"><span class="title">${esc(c.text)}</span><small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}${c.pin?' · Pinned':''}</small></span>${badge(c)}`,'item '+(c.id===selected?'selected':''),c.id)).join('') ||
-    `<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`;
+  $('list').innerHTML=rest.map(c=>button('select',`<span class="symbol ${c.status}">${c.star?'★':icon(c.pin?'note':needs(c)?'review':underway(c)?'waiting':c.status==='done'?'done':'inbox')}</span><span class="grow"><span class="title">${esc(c.text)}</span><small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}${c.pin?' · Pinned':''}</small></span>${badge(c)}`,'item '+(c.id===selected?'selected':''),c.id)).join('') ||
+    (first?'':`<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`);
 }
-function drawSide() {
-  const c=card();
+
+function drawSide(){
+  const c=card(),p=project(c?.project||view),detail=$('detail');
+  const open=!!(c||projectOpen&&p);
+  $('workspace').classList.toggle('inspecting',open);
+  detail.hidden=!open;
+  if(!open){detail.replaceChildren();return;}
   if (c) {
-    const p=project(c.project);
-    const output=(label,s)=>s?`<div class="stack"><h3>${label}</h3><div class="box copy">${esc(s)}</div>${button('copyOutput',icon('copy')+' Copy '+label.toLowerCase(),'quiet',label)}</div>`:'';
-    $('detail').innerHTML=panelHeader('Work item','back')+`<div class="stack">
-      <div class="row between">${badge(c)}<small>${esc(c.source)} · ${short(c.updated)}</small></div>
+    const output=(label,s)=>s?`<div class="stack"><div class="row between"><h3>${label}</h3>${button('copyOutput',icon('copy')+' Copy','quiet small',label)}</div><div class="box copy result">${esc(s)}</div></div>`:'';
+    detail.innerHTML=panelHeader('Work item','back')+`<div class="stack">
+      <div class="row between">${badge(c)}<small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}</small></div>
       <div class="copy">${esc(c.text)}</div>
       ${c.reason?`<p class="box danger">${esc(c.reason)}</p>`:''}
-      ${active(c)?button('stop','Stop run','danger'):c.status==='done'?button('close','Reopen','quiet'):`
-      <div class="row wrap">${button('edit','Edit','quiet')+button('star',c.star?'★ Priority':'☆ Prioritize','quiet')+button('pin',c.pin?'Unpin':'Pin','quiet')}</div>
-      <p>${esc(p?.name||'Inbox')}${c.pin?' · Included in new project briefs':''}</p>
-      ${button('prepare',icon('spark')+' Review brief & delegate','primary full')}
-      <div class="row">${button('handoff','Copy handoff','quiet grow')+button('return','Add result','quiet grow')}</div>
-      ${button('close',icon('done')+' Mark complete','purple full')}`}
       ${output('Returned work',c.result)}
       ${output(c.phase==='accepted'?'Reviewed draft':'Draft',c.draft)}
-      ${c.feedback?`<p><b>Review · Round ${c.round}</b><br>${esc(c.feedback)}</p>`:''}
+      ${c.feedback?`<p class="copy"><b>Review · Round ${c.round}</b><br>${esc(c.feedback)}</p>`:''}
+      ${active(c)?button('stop','Stop run','danger'):c.status==='done'?button('close','Reopen','quiet'):`
+      ${c.status==='review'?button('close',icon('done')+' Mark complete','primary full'):''}
+      ${button('prepare',icon('spark')+' Review brief & delegate',c.status==='open'?'primary full':'quiet full')}
+      <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('return','Add result',c.status==='waiting'?'primary grow':'quiet grow')}</div>
+      <div class="row wrap">${button('edit','Edit','quiet')+button('star',c.star?'★ Priority':'☆ Prioritize','quiet')+button('pin',c.pin?'Unpin':'Pin','quiet')}</div>
+      ${c.pin?'<p>This note is available for new project briefs.</p>':''}
+      ${c.status!=='review'?button('close',icon('done')+' Mark complete','accent full'):''}`}
       ${c.mission||c.result?button('history','Review history','quiet'):''}
       <div class="section stack"><h3>Activity</h3>${c.events.slice(-8).reverse().map(e=>`<div>${esc(e.action)}<br><small>${short(e.time)}</small></div>`).join('')}</div></div>`;
     return;
   }
-  const currentProject=project(view);
-  if (currentProject) {
-    const list=items(view);
-    const pinned=list.filter(x=>x.pin).sort((a,b)=>b.updated.localeCompare(a.updated));
-    $('detail').innerHTML=panelHeader('Project overview','today')+`<div class="stack">
-      <div class="focus stack"><h2 class="copy">${esc(currentProject.name)}</h2>
-      <p>${list.length} active · ${list.filter(needs).length} need review</p>
-      <small class="copy">${esc(currentProject.dir)}</small></div>
-      ${currentProject.source?`<div class="section stack"><h3>Installed SPIN floor</h3>
-        <p>${currentProject.running} queued or running · ${currentProject.attention} unresolved alerts, including older jobs. These stay in the installed app.</p>
-        ${button('floor','View handoff & receipts','quiet',currentProject.id)}</div>`:''}
-      <div class="section stack"><h3>Project memory</h3>
-      <p>New briefs include up to four recent pins from this project, limited to 800 characters each.</p>
-      ${pinned.map(x=>button('select','<span class="title">'+esc((x.result||(x.phase==='accepted'&&x.draft)||x.text).slice(0,160))+'</span>','item',x.id)).join('')||'<small>Open an item and choose Pin.</small>'}</div>
-      </div>`;
-    return;
-  }
-  const attention=items('review').length, work=items('inbox'), first=work.find(needs)||work.find(c=>c.star)||work.find(c=>c.status==='open'&&!c.pin)||work.find(c=>c.status==='open');
-  const activeCount=work.filter(active).length;
-  const header=attention?attention+' ready for you':activeCount?activeCount+' in the queue':first?'Next on your list':work.length?'Waiting for results':'Start with one idea';
-  const caption=first?(first.text.length>150?first.text.slice(0,147)+'…':first.text):work.length?'Select a handed-off task to bring back its result.':'Paste the part of a conversation you want to keep. I’ll match a project name or leave it in your inbox.';
-  $('detail').innerHTML=`<div class="panelHead"><h2 class="row"><span class="purple">${icon('spark')}</span> Navigator</h2>${button('refresh',icon('refresh'))}</div>
-    <div class="focus stack"><span class="eyebrow purple">Owner brief</span><h2>${header}</h2><p class="copy">${esc(caption)}</p>
-    ${first?button('select','View work '+icon('right'),'quiet',first.id):button('focus',work.length?'View handoffs':'Capture idea '+icon('right'),'quiet')}</div>
-    <div class="section"><div class="row between"><h3>Agents</h3>${button('settings','Manage','purple small')}</div>
-    ${board.runners.map(a=>`<div class="row agent"><div class="agentLogo">${a.key==='omp'?'◎':a.key==='codex'?'⌘':'✳'}</div><div class="grow"><h3>${names[a.key]}</h3><small>${esc(a.detail)}</small></div><span class="dot ${a.ready?'on':''}"></span></div>`).join('')||'<p class="pad">Checking local tools…</p>'}</div>
-    <div class="section stack"><div class="row between"><h3>${board.paused?'Queue paused':'Daily starts'}</h3><small>${board.used} / ${board.limit}</small></div>
-    <p>Each drafting or review step counts as one start. Capturing and organizing are local.</p>
-    ${button('pause',board.paused?'Resume queue':'Pause queue','quiet full')}</div>`;
+  const list=items(view),pinned=list.filter(x=>x.pin).sort((a,b)=>b.updated.localeCompare(a.updated));
+  detail.innerHTML=panelHeader('Project memory','back')+`<div class="stack">
+    <div class="focus stack"><h2 class="copy">${esc(p.name)}</h2>
+    <p>${list.length} active · ${list.filter(needs).length} need review</p>
+    <small class="copy">${esc(p.dir)}</small></div>
+    ${p.source?`<div class="section stack"><h3>Installed SPIN floor</h3>
+      <p>${p.running} queued or running · ${p.attention} unresolved alerts, including older jobs.</p>
+      ${button('floor','View handoff & receipts','quiet',p.id)}</div>`:''}
+    <div class="section stack"><h3>Pinned notes</h3>
+    <p>New briefs include up to four recent pins from this project, limited to 800 characters each.</p>
+    ${pinned.map(x=>button('select','<span class="title">'+esc((x.result||(x.phase==='accepted'&&x.draft)||x.text).slice(0,160))+'</span>','item',x.id)).join('')||'<small>Open a work item and choose Pin.</small>'}</div></div>`;
+}
+function inspect(key,showProject=false){
+  selected=key||'';projectOpen=showProject;$('detail').scrollTop=0;
+  drawList();drawSide();
+  if (!$('detail').hidden) $('detail').querySelector('[data-act="back"]').focus({preventScroll:true});
+}
+function revealCenter(){
+  if ($('detail').hidden) return;
+  if (matchMedia('(max-width:1080px)').matches) inspect('');
 }
 
 function modal(title,body) {
   document.body.append($('toast'));
-  $('modal').innerHTML=panelHeader(title)+`<div class="stack">${body}</div>`;
+  $('modal').innerHTML=panelHeader(title).replace('<h2>','<h2 id="modalTitle">')+`<div class="stack">${body}</div>`;
   if (!$('modal').open) $('modal').showModal();
 }
 function human(packet) {
@@ -193,7 +292,6 @@ async function action(op,key) {
         <div class="copy box">${esc(prepared)}</div>${button('copyOwner','Copy brief','primary')}`);
     }
     case 'copyOwner':await copy(prepared);return $('modal').close();
-    case 'today':return navigate('today');
     case 'floor': {
       const x=await call('floor',{project:key});
       return modal('Project floor',`<p>Read-only snapshot · ${esc(x.project)}. Review these reports before using them in a task.</p>
@@ -201,45 +299,68 @@ async function action(op,key) {
         ${button('dismiss','Close','quiet')}`);
     }
     case 'dismiss': return $('modal').close();
-    case 'focus': if(items('waiting').length&&!items('inbox').some(x=>x.status==='open')) navigate('waiting'); else $('capture').focus();return;
     case 'folder': {
       const result=await call('choose');
       if(result){board=result;navigate(result.selected);}return;
     }
-    case 'spin': case 'editor': return call(op,{project:key});
+    case 'spin':return call('spin');
+    case 'editor':return launch('Cursor',project(key));
     case 'import': {
       const text=await call('import');
       if(text) {
         const joined=[$('capture').value,text].filter(Boolean).join('\n\n');
         if (joined.length>24000) throw Error('Combined capture exceeds 24,000 characters.');
-        $('capture').value=joined;$('source').value='File';$('capture').focus();
+        $('capture').value=joined;$('source').value='File';hint();$('capture').focus();
       }return;
     }
-    case 'save': {
+    case 'save':case 'captureBrief': {
       const text=$('capture').value;
       if(!text.trim()) { $('capture').focus();return toast('Type or paste something first.'); }
-      const result=await call('capture',{text,project:$('target').value,source:$('source').value});
-      const existed=board.cards.some(x=>x.id===result.selected);
-      if ($('capture').value===text) $('capture').value='';
-      $('source').value='Idea';$('search').value='';
-      selected=result.selected; view=project(view)&&result.cards.find(x=>x.id===selected)?.project===view?view:'today';
-      $('detail').scrollTop=0;draw(result);
-      return toast(existed?'Already saved. Opened the original.':'Saved on this Mac');
+      if(saving) return;
+      saving=true;
+      try {
+        const result=await call('capture',{text,project:$('target').value,source:$('source').value});
+        const existed=board.cards.some(x=>x.id===result.selected);
+        if ($('capture').value===text){$('capture').value='';$('source').value='Idea';}
+        $('search').value='';
+        selected=result.selected; projectOpen=false;
+        const saved=result.cards.find(x=>x.id===selected);
+        if(!project(view)||saved.project!==view)view='today';
+        $('detail').scrollTop=0;draw(result);
+        if(op==='captureBrief'&&!active(saved))return action('prepare');
+        return toast(existed?'Already saved. Opened the original.':'Saved on this Mac');
+      } finally {saving=false;}
     }
+    case 'new':revealCenter();$('capture').focus();return;
     case 'nav':return navigate(key);
-    case 'select':case 'back':selected=key||'';$('detail').scrollTop=0;draw(board);return;
-    case 'refresh':draw(await call('refresh'));draw(await call('probe'));return toast('Projects and agents refreshed');
+    case 'project':return inspect('',true);
+    case 'select':case 'back':return inspect(key);
+    case 'quickReturn':case 'quickBrief':case 'quickCopy':
+      inspect(key);
+      return action(({quickReturn:'return',quickBrief:'prepare',quickCopy:'handoff'})[op]);
+    case 'refresh':draw(await call('refresh'));await checkAgents();return toast('Projects and agents refreshed');
     case 'pause':await change('pause',{pause:!board.paused});return toast(board.paused?'Paused after any current step':'Queue resumed');
-    case 'settings':return modal('Agents & limits',`
-      <p>OMP uses its configured model. Codex and Claude Code use their local sign-ins. A detected login doesn’t guarantee quota. Check your account before running.</p>
-      ${board.runners.map(a=>`<div class="row between"><strong>${names[a.key]} ${esc(a.version)}</strong><small>${esc(a.detail)}</small></div>`).join('')}
-      <label>Maximum agent starts per local day<input id="limit" type="number" min="0" max="40" value="${board.limit}"></label>
-      <p>${board.used} used today. This counts CLI launches, including failures. It cannot cap provider charges or tokens. Set zero for manual handoffs only.</p>
-      <div class="row">${button('recheck','Recheck agents','quiet grow')+button('setLimit','Save limit','primary grow')}</div>`);
-    case 'setLimit':return change('limit',{limit:Number($('limit').value)});
-    case 'recheck':await action('refresh');return action('settings');
+    case 'settings':return optionsPanel();
+    case 'connect':{
+      const agent=board.runners.find(a=>a.key===key);
+      if (!agent) throw Error('Refresh the agent list.');
+      if (!agent.installed) return call('service',{key:'install-'+key});
+      await call('connect',{key});
+      setupKey=key;
+      if ($('setupNote')) $('setupNote').textContent=setupText(key);
+      if (!$('modal').open) optionsPanel();
+      return;
+    }
+    case 'launch':return launch(key,project(view));
+    case 'service':return call('service',{key});
+    case 'setLimit':
+      if (!$('limit').reportValidity()) return;
+      await change('limit',{limit:Number($('limit').value)});
+      return toast('Daily start limit saved');
+    case 'recheck':await checkAgents();return toast('Agent status refreshed');
+
     case 'star':return change('update',{star:!c.star});
-    case 'pin':return change('update',{pin:!c.pin});
+    case 'pin':if(!c.project) {await action('edit');toast('Choose a project before pinning.');return;}return change('update',{pin:!c.pin});
     case 'stop':return change('stop');
     case 'close':await change('close',{done:c.status!=='done'});return action('back');
     case 'edit':
@@ -259,30 +380,50 @@ async function action(op,key) {
     case 'attach':return change('update',{reference:prepared});
     case 'handoff':case 'prepare': {
       const {packet}=await call('brief',{id});
+      if (card()?.id!==id) return;
       prepared=packet;
       const ready=board.runners.filter(a=>a.ready);
       const choices=ready.map(a=>`<option value="${a.key}">${names[a.key]}</option>`).join('');
-      if(op==='handoff')return modal('Hand off this task',`<div class="copy box">${esc(human(packet))}</div>
-        <p>Paste this brief into the destination. Bring its reply back with Add result. No conversation is synchronized automatically.</p>
-        <select id="destination" aria-label="Destination"><option>ChatGPT</option><option>Claude</option><option>Cursor</option><option>Grok</option><option>OMP</option></select>
-        <div class="row wrap">${button('justCopy','Copy only','quiet grow')+button('sendCopy','Copy & track','primary grow')}</div>
-        ${project(c.project)?button('cursor','Copy & open project in Cursor','quiet'):''}`);
+      if(op==='handoff'){
+        modal('Hand off this task',`<div class="copy box">${esc(human(packet))}</div>
+          <label>Destination<select id="destination"><option>ChatGPT</option><option>Claude</option><option>Cursor</option><option>Grok</option><option>OMP</option></select></label>
+          <p id="handoffHelp"></p>
+          <div class="row wrap">${button('justCopy','Copy only','quiet grow')+button('sendCopy','Copy & track','quiet grow')+button('copyOpen','Copy & open '+icon('open'),'primary grow')}</div>`);
+        const dest=$('destination');
+        dest.onchange=()=>{
+          const to=dest.value;
+          $('modal').querySelector('[data-act="copyOpen"]').hidden=to==='OMP';
+          $('handoffHelp').textContent=to==='OMP'?'Copy the brief into your OMP session and bring its reply back with Add result.':
+            'Copy & open launches '+(to==='Cursor'?(c.project?'the project in Cursor':'Cursor'):to+' in your browser')+' and tracks the handoff. Paste the brief yourself. No message is sent automatically.';
+        };
+        if (['ChatGPT','Claude','Cursor','Grok','OMP'].includes(c.source)) dest.value=c.source;
+        dest.onchange();return;
+      }
+      const left=Math.max(0,board.limit-board.used);
       modal('Draft & review',`<div class="copy box">${esc(human(packet))}</div>
-        <div class="row"><label class="grow">Writer<select id="writer">${choices}</select></label><label class="grow">Reviewer<select id="reviewer">${choices}</select></label></div>
-        <p>Two to four agent starts, including one possible revision. Both agents receive this material. The reviewer checks the draft in a separate session. Check the account configured in each tool before starting.</p>
-        <p>${board.limit-board.used} starts left today. Your provider’s usage or charges may apply. ${board.paused?'Queue is paused.':''}</p>
-        ${ready.length && board.limit>board.used?button('run',board.paused?'Queue for later':'Start review cycle','primary'):button('settings','Check agents & limits','quiet')}`);
+        ${ready.length?`<div class="row"><label class="grow">Writer<select id="writer">${choices}</select></label><label class="grow">Reviewer<select id="reviewer">${choices}</select></label></div>`:'<p>Connect an agent or use a manual handoff.</p>'}
+        <p>Both sessions receive this brief. A review takes two to four starts, including one possible revision. Provider usage or charges may apply.</p>
+        <p id="routeWarning" class="box warn"></p>
+        <p>${left} starts left today. ${left<2?'You need at least two to begin.':left<4?'A revision could exceed your limit.':''} ${board.paused?'Queue is paused.':''}</p>
+        <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('settings','Agents & limits','quiet grow')}
+        ${ready.length&&left>=2?button('run',board.paused?'Queue for later':'Start review cycle','primary grow'):''}</div>`);
       if(ready.length>1)$('reviewer').selectedIndex=1;
-      return;
+      const warn=()=>{
+        $('routeWarning').hidden=!ready.length || ![$('writer').value,$('reviewer').value].includes('omp');
+        $('routeWarning').textContent='OMP uses your current provider and model. Check them in Agents & limits before running.';
+      };
+      if (ready.length) $('writer').onchange=$('reviewer').onchange=warn;
+      warn();return;
     }
     case 'run':return change('run',{preview:JSON.stringify(prepared),writer:$('writer').value,reviewer:$('reviewer').value});
     case 'justCopy':await copy(human(prepared));return $('modal').close();
-    case 'sendCopy':case 'cursor': {
-      const to=op==='cursor'?'Cursor':$('destination').value;
+    case 'sendCopy':case 'copyOpen': {
+      const to=$('destination').value;
       await copy(human(prepared));
-      if(op==='cursor')await call('editor',{project:c.project});
+      if(op==='copyOpen'&&!await launch(to,project(c.project)))return;
       await change('handoff',{to});return toast('Brief copied. Paste it into '+to+'.');
     }
+
     case 'copyOutput':return copy(key==='Returned work'?c.result:c.draft);
     case 'return':
       modal('Bring back a result',`<textarea id="returned" rows="10" maxlength="24000" placeholder="Paste the reply, evidence or blockers…"></textarea>${button('saveReturn','Save for review','primary')}`);
@@ -304,20 +445,24 @@ document.addEventListener('click',async e=>{
 });
 $('modal').onclose=()=>document.body.append($('toast'));
 $('search').oninput=drawList;
+$('target').onchange=hint;
+$('capture').oninput=hint;
+$('refresh').innerHTML=icon('refresh');
 document.addEventListener('keydown',e=>{
   if ($('modal').open || !board) return;
-  if(e.metaKey && e.key==='Enter') {$('save').click();e.preventDefault();}
-  if(e.metaKey && e.key==='k') {$('search').focus();$('search').select();e.preventDefault();}
-  if(e.metaKey && e.key==='n') {$('capture').focus();e.preventDefault();}
-  if(e.key==='Escape'){selected='';$('search').value='';draw(board);}
+  if(e.metaKey && e.key==='Enter') {revealCenter();$('save').click();e.preventDefault();}
+  if(e.metaKey && e.key==='k') {revealCenter();$('search').focus();$('search').select();e.preventDefault();}
+  if(e.metaKey && e.key==='n') {revealCenter();$('capture').focus();e.preventDefault();}
+  if(e.metaKey && e.key===','){optionsPanel();e.preventDefault();}
+  if(e.key==='Escape'){if (!$('detail').hidden) inspect('');else {$('search').value='';drawList();}}
 });
 $('date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
 $('glass').innerHTML=icon('search');$('import').innerHTML=icon('clip');
 (async()=>{
   draw(await call('state'));
-  if (!$('nav').children.length || !$('heading').textContent.includes('Today')) throw Error('Navigator failed to initialize.');
+  if (!$('nav').children.length || !$('heading').textContent.includes('Today') || !$('queue').children.length || !$('agents').children.length || !$('detail').hidden) throw Error('Navigator failed to initialize.');
   await call('smoke');
-  draw(await call('probe'));
+  await checkAgents();
 })().catch(e=>toast(e.message));
 
 })();
