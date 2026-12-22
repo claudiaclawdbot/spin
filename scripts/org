@@ -474,8 +474,13 @@ const verbs = {
 
 // ── dispatch ─────────────────────────────────────────────────────────────────
 const [, , verb, ...rest] = process.argv;
+if (verb === 'daily') {
+  try { require('./lib/daily').start(); } catch (error) { die(3,error.message); }
+  return;
+}
 if (!verb || verb === 'help' || verb === '--help' || verb === '-h') {
   ok('org — SPIN state CLI. Verbs:');
+  ok('  daily   start the isolated desktop JSON-lines bridge on stdin');
   ok('  business ID "purpose" --delivery PROJECT --qa PROJECT');
   ok('  mission ID "internal draft objective" --business ID --success "criterion"');
   ok('  report [mission-id]   submit draft|pass|revise (worker stdin only)');
