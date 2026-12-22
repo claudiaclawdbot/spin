@@ -27,9 +27,11 @@
   <a href="docs/assets/spin-public-beta-demo.mp4">Watch the short product demo</a>
 </p>
 
-## Source preview
+## SPIN Daily · 5.0 Beta 1
 
-The [organizational memory beta](docs/BETA.md) adds scoped Navigator briefs, persistent goals and two-project draft review. These changes are available in [draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4). The Mac download above remains Beta 5.
+[Build the Mac preview](docs/BETA.md#spin-daily-on-mac) · [Draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4)
+
+SPIN Daily is a companion to the existing project floors. Capture an idea or a chat excerpt, pin decisions to a project and review outstanding work from one inbox. Copy a scoped brief into Cursor or another chat, or run an internal draft and review cycle. The beta has its own local profile. The public Mac download above remains 4.1.0 Beta 5.
 
 [Change history and earlier release notes](CHANGELOG.md)
 
