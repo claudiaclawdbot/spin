@@ -283,3 +283,145 @@ test('account probes distinguish subscriptions from API credentials',async t=>{
     assert.deepEqual(list.map(x=>x.ready),[ready,ready]);
   }
 });
+
+test('Claude account checks ignore CLI warnings and distinguish failed checks from logout',async t=>{
+  const {home}=await fixture(t);
+  const {probe}=require('../scripts/lib/daily-workers');
+  const claude=path.join(home,'claude');
+  const check=async lines=>{
+    fs.writeFileSync(claude,'#!/bin/sh\nif [ "$1" = --version ]; then echo 2.1.0; exit 0; fi\n'+lines+'\n',{mode:0o700});
+    return (await probe(home,{claude}))[0];
+  };
+  assert.ok((await check(`echo 'update available' >&2\necho '{"loggedIn":true,"authMethod":"claude.ai"}'`)).ready);
+  assert.equal((await check(`echo '{"loggedIn":false}'\nexit 1`)).detail,'Sign-in needed');
+  assert.equal((await check('exit 2')).detail,'CLI check failed');
+  assert.equal((await check(`echo '{"loggedIn":true,"authMethod":"claude.ai"}'\nexit 2`)).ready,false);
+});
+test('failure messages classify unsuccessful output without exposing its contents',()=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  for (const [hint,expected] of [['Connection error',/network/],['usage limit',/Claude Code limit/],
+    ['Permission denied',/Local access/],['Invalid API key',/Sign in/],['unknown option',/CLI version/],['other',/exit 1/]]){
+    const result=runnerError('claude',hint+' private-test-marker',1).message;
+    assert.match(result,expected);
+    assert.ok(!result.includes('private-test-marker'));
+  }
+  assert.match(runnerError('codex','',0).message,/empty reply/);
+});
+
+test('a session limit blocks only affected teams and never spends a start on a doomed review',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const limit=runnerError('codex','You’ve hit your session limit · resets 10:30pm (private-test-marker)',1);
+  assert.equal(limit.message,'Codex limit reached. The provider reports a reset at 10:30 PM.');
+  const sent=[];
+  const {app,capture,call}=await fixture(t,async(provider,input)=>{
+    sent.push(provider);
+    if(provider==='codex') throw limit;
+    return input.includes('internal reviewer')?'PASS\nGood coverage.':'Draft';
+  });
+  call('pause',{pause:true});
+  const req=preview(call,call('ask',{text:twoProjects}));
+  call('commitPlan',{...req,action:'start'});
+  const group=app.status().cards[0].group;
+  for(const [text,reviewer] of [['Needs a reviewer','codex'],['Unaffected team','omp']]){
+    const id=capture(text);
+    call('run',{id,writer:'omp',reviewer,preview:JSON.stringify(call('brief',{id}).packet)});
+  }
+  call('pause',{pause:false});
+  for(let i=0;i<9;i++) await tick();
+  assert.deepEqual(sent,['codex','omp','omp']);
+  assert.equal(app.status().used,3);
+  assert.equal(app.status().cards.filter(c=>c.status==='blocked'&&c.limitRunner==='codex').length,3);
+  assert.equal(app.status().cards.filter(c=>c.reason?.startsWith('Not started.')).length,2);
+  assert.equal(app.status().cards.find(c=>c.text==='Unaffected team').status,'review');
+  assert.doesNotMatch(JSON.stringify(app.status()),/private-test-marker/);
+  const retry=preview(call,{group});
+  assert.equal(JSON.parse(retry.preview).length,2);
+  call('commitPlan',{...retry,action:'start',writer:'omp',reviewer:'omp'});
+  for(let i=0;i<9;i++)await tick();
+  assert.ok(app.status().cards.filter(c=>c.group===group).every(c=>c.status==='review'&&!c.limitRunner));
+  assert.equal(app.status().used,7);
+});
+test('a blocked review keeps the draft and its evidence available for inspection',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const {app,call,capture,run}=await fixture(t,async(provider)=>{
+    if(provider==='codex') throw runnerError(provider,'Weekly limit reached',1);
+    return 'Completed writer draft';
+  });
+  const id=capture('Draft only');run(id);
+  for(let i=0;i<6;i++) await tick();
+  const card=app.status().cards.find(c=>c.id===id);
+  assert.equal(card.draft,'Completed writer draft');
+  assert.equal(card.status,'blocked');
+  assert.equal(card.limitRunner,'codex');
+  assert.equal(call('history',{id}).missions[0].history.length,2);
+  assert.equal(app.status().used,2);
+});
+test('startup reads the project map without probing each folder, then checks access on demand',async t=>{
+  const {call,app,org,home}=await fixture(t);
+  const registry=path.join(org,'OMP_HARNESS.json');
+  const p=JSON.parse(fs.readFileSync(registry));
+  p.projects.archive={code_path:path.join(home,'not-mounted')};
+  p.projects.root={code_path:'/'};
+  fs.writeFileSync(registry,JSON.stringify(p));
+  const {projects:rows}=call('refresh');
+  assert.ok(rows.some(row=>row.id==='spin-archive'));
+  assert.ok(!rows.some(row=>row.id==='spin-root'||row.id==='spin-fake'));
+  assert.match((await app.commits('spin-archive')).message,/folder is missing/);
+  assert.equal(app.status().used,0);
+});
+
+test('retry can use the exact saved draft for one start and retains the failed review in history',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const sent=[];
+  const {app,call,capture,run}=await fixture(t,async(provider,input)=>{
+    sent.push([provider,input]);
+    if (sent.length===1) return 'First draft';
+    if (sent.length===2) throw runnerError('codex','session limit',1);
+    return 'PASS\nThe original draft meets the objective.';
+  });
+  const id=capture('Studio message');
+  call('limit',{limit:3});
+  run(id);for(let i=0;i<5;i++)await tick();
+  const brief=call('brief',{id}).packet;
+  assert.equal(brief.reviewDraft,'First draft');
+  call('pause',{pause:true});
+  call('run',{id,writer:'omp',reviewer:'omp',preview:JSON.stringify(brief)});
+  assert.equal(app.status().reserved,1);
+  call('pause',{pause:false});for(let i=0;i<6;i++)await tick();
+  assert.equal(sent.length,3);
+  assert.match(sent[2][1],/internal reviewer/);
+  assert.equal(sent[2][1].match(/First draft/g).length,1);
+  assert.equal(app.status().cards[0].status,'review');
+  const [mission]=call('history',{id}).missions;
+  assert.deepEqual(mission.history.map(row=>row.status),['completed','blocked','completed']);
+  assert.equal(mission.accepted_hash,mission.history[0].hash);
+  assert.equal(mission.accepted_hash,mission.history[2].hash);
+});
+test('a changed note requires a new preview and invalidates the shortcut to review',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const {app,call,capture,run}=await fixture(t,async provider=>{
+    if(provider==='codex') throw runnerError(provider,'usage limit',1);
+    return 'Earlier draft';
+  });
+  const id=capture('Studio description');
+  run(id);for(let i=0;i<5;i++)await tick();
+  const preview=JSON.stringify(call('brief',{id}).packet);
+  call('update',{id:capture('Studio constraint'),pin:true});
+  assert.throws(()=>call('run',{id,writer:'omp',reviewer:'omp',preview}),/Context changed/);
+  assert.equal(call('brief',{id}).packet.reviewDraft,undefined);
+  assert.equal(app.status().used,2);
+});
+test('missing evidence blocks retry even if a previously displayed preview matches',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const {app,home,call,capture,run}=await fixture(t,async provider=>{
+    if(provider==='codex') throw runnerError(provider,'session limit',1);
+    return 'Earlier draft';
+  });
+  const id=capture('Alpha message');run(id);
+  for(let i=0;i<5;i++)await tick();
+  const preview=JSON.stringify(call('brief',{id}).packet);
+  const writer=call('history',{id}).missions[0].history[0].job;
+  fs.unlinkSync(path.join(home,'org/jobs',writer+'.outcome.json'));
+  assert.throws(()=>call('run',{id,writer:'omp',reviewer:'omp',preview}),/evidence changed/);
+  assert.equal(app.status().used,2);
+});
