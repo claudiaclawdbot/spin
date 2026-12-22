@@ -56,6 +56,7 @@ CODEX_BIN=""
 candidates=(
   "${SPIN_CODEX_BIN:-}"
   "${CODEX_CLI_PATH:-}"
+  "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
   "/Applications/ChatGPT.app/Contents/Resources/codex"
   "/Applications/Codex.app/Contents/Resources/codex"
 )
@@ -84,7 +85,9 @@ let raw=""; process.stdin.on("data", c => raw += c); process.stdin.on("end", () 
   } catch {}
 });
 ')"
-[[ "$bridge_state" == "configured" && -f "$skill_path" ]] || {
+surface="$(printf '%s' "$bridge_json" | node -e '
+let raw="";process.stdin.on("data",c=>raw+=c).on("end",()=>{try{process.stdout.write(JSON.parse(raw).surface||"legacy")}catch{}})')"
+[[ "$bridge_state" == "configured" && ( "$surface" == "cua_repl" || -f "$skill_path" ) ]] || {
   echo "Codex Computer Use delegation is not configured; run spin up and then spin doctor" >&2
   exit 1
 }
@@ -97,11 +100,20 @@ PROMPT="You are a scoped desktop executor delegated by SPIN. Read $skill_path an
 
 Task:
 $TASK"
+if [[ "$surface" == "cua_repl" ]]; then
+  if [[ "$PROBE" == "1" ]]; then
+    TASK='Use only the connected cua_repl to read the running SPIN app window title. No clicks or typing. Reply VISIBLE_CODEX_CUA_OK followed by the exact window title only if observed. If SPIN is closed or the tool is missing, return UNAVAILABLE.'
+  fi
+  PROMPT="Use only the connected cua_repl and its documented actions. No shell, files, or other tools. If unavailable, stop and report UNAVAILABLE. Follow its confirmation and takeover rules. $scope
+
+Task:
+$TASK"
+fi
 
 TMP_RUN="$(mktemp -d "${TMPDIR:-/tmp}/spin-codex-cua.XXXXXX")"
 LAST_MESSAGE="$TMP_RUN/last-message.txt"
 RUN_LOG="$TMP_RUN/codex.log"
-args=(exec --ephemeral -C "$WORKDIR" --sandbox danger-full-access --output-last-message "$LAST_MESSAGE")
+args=(exec --ephemeral --no-subagents -C "$WORKDIR" --sandbox read-only --output-last-message "$LAST_MESSAGE")
 [[ -d "$WORKDIR/.git" ]] || args+=(--skip-git-repo-check)
 [[ -n "$MODEL" ]] && args+=(--model "$MODEL")
 
@@ -173,6 +185,10 @@ if [[ "$rc" -ne 0 ]]; then
   cat "$RUN_LOG" >&2
   echo "Codex Computer Use delegation failed (exit $rc); no desktop result was accepted" >&2
   exit "$rc"
+fi
+if [[ "$PROBE" == "1" ]] && ! grep -Eq '^VISIBLE_CODEX_CUA_OK [^[:space:]]' "$LAST_MESSAGE" 2>/dev/null; then
+  echo "No verified SPIN window title from Computer Use." >&2
+  exit 1
 fi
 if [[ -s "$LAST_MESSAGE" ]]; then
   cat "$LAST_MESSAGE"
