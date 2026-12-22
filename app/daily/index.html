@@ -72,7 +72,7 @@ aside .section{border-color:#ffffff1c;margin-top:10px;padding-top:11px}
 #date{font-size:13px;letter-spacing:-.1px;color:var(--muted)}
 #search{width:100%;padding:8px 37px 8px 33px;background:white;border:1px solid var(--line);font-size:13px}
 #search:focus{border-color:var(--blue)}
-.searchbox{position:relative;width:clamp(140px,18vw,268px);flex-shrink:0}
+.searchbox{position:relative;width:clamp(180px,18vw,268px);flex-shrink:0}
 .searchbox svg,.searchbox kbd{position:absolute;top:9px;left:10px;color:var(--muted);pointer-events:none}
 .searchbox kbd{left:auto;right:9px;top:11px}
 #composer{border:1px solid #d5dfef;background:#fff;border-radius:16px;box-shadow:0 3px 10px #24366307;overflow:hidden;margin-bottom:18px}
@@ -149,7 +149,7 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
   #workspace.inspecting{grid-template-columns:minmax(0,1fr) minmax(375px,41%)}
   .inspecting #center{padding-inline:20px}
   .inspecting #top{flex-wrap:wrap}
-  .inspecting .searchbox{width:154px}
+  .inspecting .searchbox{width:180px}
   .inspecting #controls select{max-width:33%}
   .inspecting #controls kbd{display:none}
   .inspecting #controls .primary{margin-left:0}
@@ -164,7 +164,6 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
 @media(max-width:960px){
   :root{--side:181px;--gap:19px}
   aside{padding-inline:8px}.brand{font-size:16px;gap:5px}.brand img{width:31px;height:31px}
-  #agents small.connected{display:none}
   .queue{gap:2px}#dock{gap:4px;padding:8px}
   #controls kbd{display:none}
 }
