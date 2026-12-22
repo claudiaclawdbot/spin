@@ -81,7 +81,10 @@ test('preview check, malformed output, retry, limit and double rejection fail cl
   for (let i=0;i<6;i++) await tick();
   assert.match(app.status().cards[0].reason,/revision limit/);
   call('limit',{limit:5});
-  run(id);await tick();await tick();
+  assert.throws(()=>run(id),/starts/);
+  assert.equal(app.status().used,4);
+  call('limit',{limit:6}); call('pause',{pause:true}); run(id);
+  call('limit',{limit:5}); call('pause',{pause:false}); await tick();await tick();
   assert.equal(app.status().used,5);
   assert.match(app.status().cards[0].reason,/limit/);
   assert.throws(()=>run(id));
@@ -174,4 +177,109 @@ test('status refresh leaves the queue and selected projects untouched',async t=>
   assert.equal(after.used,0);
   assert.throws(()=>call('connect',{id,key:'claude'}),/Unknown command/);
   assert.equal(call('state').cards[0].status,'waiting');
+});
+
+const preview=(call,request)=>({
+  ...request,writer:'codex',reviewer:'codex',
+  preview:JSON.stringify(call('previewPlan',request).map(row=>row.packet))
+});
+const twoProjects='Studio needs a waitlist launch note, and for Alpha draft a 3-line welcome email.';
+test('Navigator answers locally, matches full names and asks for separation on comparisons',async t=>{
+  const {call,app}=await fixture(t);
+  const ask=text=>call('ask',{text,project:'auto'});
+  assert.deepEqual(ask('get me an update on Studio'),{mode:'answer',info:'updates',focus:['spin-studio']});
+  assert.deepEqual(ask('What did we decide about Alpha?'),{mode:'answer',info:'memory',focus:['spin-alpha']});
+  assert.equal(ask('what needs me?').info,'attention');
+  assert.equal(ask('What’s next?').info,'overview');
+  assert.equal(ask('Draft an alphabet guide').items[0].project,'');
+  const mixed=ask('Compare Studio and Alpha milestones');
+  assert.equal(mixed.items.length,1);
+  assert.throws(()=>call('previewPlan',mixed),/multiple projects/);
+  assert.equal(app.status().cards.length,0);
+  assert.equal(app.status().used,0);
+});
+test('one request yields two separately scoped reviews and one saved plan',async t=>{
+  const sent=[],outputs=['Studio copy','PASS\nMentions waitlist','Alpha copy','PASS\nThree lines'];
+  const {app,call,capture}=await fixture(t,async(provider,input)=>{sent.push(input);return outputs.shift();});
+  call('update',{id:capture('Studio wants Monday'),pin:true});
+  call('update',{id:capture('Alpha wants Friday'),pin:true});
+  const request=preview(call,call('ask',{text:twoProjects,project:'auto'}));
+  assert.deepEqual(JSON.parse(request.preview).map(p=>p.notes),[['Studio wants Monday'],['Alpha wants Friday']]);
+  const id=call('commitPlan',{...request,action:'save'}).selected;
+  const group=app.status().cards.find(c=>c.id===id).group;
+  assert.ok(group);
+  assert.equal(app.status().used,0);
+  assert.throws(()=>call('commitPlan',{...request,action:'save'}),/Already saved/);
+  call('commitPlan',{...preview(call,{group}),action:'start'});
+  for(let i=0;i<10;i++) await tick();
+  assert.equal(sent.length,4);
+  assert.equal(app.status().used,4);
+  for(const msg of sent.slice(0,2)){assert.match(msg,/Monday/);assert.doesNotMatch(msg,/Alpha|Friday/);}
+  for(const msg of sent.slice(2)){assert.match(msg,/Friday/);assert.doesNotMatch(msg,/Studio|Monday/);}
+  const ready=app.status().cards.filter(c=>c.group===group);
+  assert.deepEqual(ready.map(c=>c.position).sort(),[1,2]);
+  assert.ok(ready.every(c=>c.status==='review'));
+  assert.throws(()=>call('previewPlan',{group}),/No open tasks/);
+});
+test('stale previews, insufficient starts and mismatched targets never dispatch part of a plan',async t=>{
+  const {call,app,capture}=await fixture(t);
+  const req=call('ask',{text:twoProjects});
+  const stale=preview(call,req);
+  call('update',{id:capture('Alpha requires approval'),pin:true});
+  assert.throws(()=>call('commitPlan',{...stale,action:'start'}),/Context changed/);
+  call('limit',{limit:3});
+  assert.throws(()=>call('commitPlan',{...preview(call,req),action:'start'}),/Not enough starts/);
+  assert.throws(()=>call('previewPlan',{items:[{text:'Studio note',project:'spin-alpha'}]}),/destination differ/);
+  assert.throws(()=>call('previewPlan',{items:[req.items[0],req.items[0]]}),/repeats/);
+  assert.equal(app.status().cards.length,1);
+  assert.equal(app.status().used,0);
+});
+test('saved plans recheck their open tasks before launch',async t=>{
+  const {app,call}=await fixture(t);
+  const req=call('ask',{text:twoProjects});
+  call('commitPlan',{...preview(call,req),action:'save'});
+  const {id,group}=app.status().cards[0];
+  const stale=preview(call,{group});
+  call('update',{id,pin:true});
+  assert.throws(()=>call('commitPlan',{...stale,action:'start'}),/Plan changed/);
+  assert.equal(call('previewPlan',{group}).length,1);
+  assert.equal(app.status().used,0);
+});
+test('a follow-up carries the previous return only in its original project',async t=>{
+  const {app,call,capture}=await fixture(t);
+  const parent=capture('Alpha introduction');
+  call('return',{id:parent,text:'Private draft'});
+  const follow=project=>({items:[{text:'Make it shorter',parent,project}]});
+  assert.throws(()=>preview(call,follow('spin-studio')),/original project/);
+  const req=preview(call,follow('spin-alpha'));
+  const id=call('commitPlan',{...req,action:'save'}).selected;
+  assert.equal(call('brief',{id}).packet.lastReturn,'Private draft');
+  assert.throws(()=>call('update',{id,project:'spin-studio'}),/separate handoff/);
+  assert.equal(app.status().cards.find(c=>c.id===id).prior,undefined);
+});
+test('only a connected checkout can supply up to four local commit subjects',async t=>{
+  const {app,home,call}=await fixture(t);
+  await assert.rejects(app.commits('/tmp'),/connected project/);
+  const dir=fs.mkdtempSync(path.join(home,'news-'));
+  const id=call('folder',{dir}).selected;
+  assert.match((await app.commits(id)).message,/repository root/);
+  const git=(...args)=>require('node:child_process').execFileSync('git',['-c','user.name=Fixture','-c','user.email=test@example.org','-c','commit.gpgsign=false','-c','core.hooksPath=/dev/null',...args],{cwd:dir});
+  git('init','-q');
+  for(let i=0;i<5;i++) git('commit','--allow-empty','-qm','Note '+i,'-m','Excluded body');
+  const {log}=await app.commits(id);
+  assert.equal(log.length,4);
+  assert.match(log[0],/Note 4$/);
+  assert.doesNotMatch(log.join(' '),/Excluded body|Note 0/);
+  assert.equal(app.status().used,0);
+});
+test('account probes distinguish subscriptions from API credentials',async t=>{
+  const {home}=await fixture(t);
+  const {probe}=require('../scripts/lib/daily-workers');
+  for (const ready of [false,true]){
+    const claude=path.join(home,'claude'),codex=path.join(home,'codex');
+    fs.writeFileSync(claude,`#!/bin/sh\necho '{"loggedIn":true,"authMethod":"${ready?'claude.ai':'api_key'}"}'\n`,{mode:0o700});
+    fs.writeFileSync(codex,`#!/bin/sh\necho "Logged in using ${ready?'ChatGPT':'an API key'}"\n`,{mode:0o700});
+    const list=await probe(home,{claude,codex});
+    assert.deepEqual(list.map(x=>x.ready),[ready,ready]);
+  }
 });
