@@ -81,6 +81,7 @@ function findCodex() {
   const candidates = [];
   addCandidate(candidates, process.env.SPIN_CODEX_BIN);
   addCandidate(candidates, process.env.CODEX_CLI_PATH);
+  addCandidate(candidates, '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex');
   addCandidate(candidates, '/Applications/ChatGPT.app/Contents/Resources/codex');
   addCandidate(candidates, '/Applications/Codex.app/Contents/Resources/codex');
   addPathCandidate(candidates, 'codex');
@@ -95,20 +96,30 @@ function validPluginRoot(root) {
   );
 }
 
+function unifiedPlugin(root) {
+  try {
+    const metadata=JSON.parse(fs.readFileSync(path.join(root,'.codex-plugin','plugin.json'),'utf8'));
+    const server=JSON.parse(fs.readFileSync(path.join(root,'.mcp.json'),'utf8')).mcpServers?.cua_repl;
+    return metadata.name==='unified-computer-use' && server?.enabled!==false &&
+      !!server?.command && server.command===findNodeRepl() && isExecutable(server.command);
+  } catch { return false; }
+}
+
 function findPluginRoot() {
   const candidates = [];
   addCandidate(candidates, process.env.SPIN_COMPUTER_USE_PLUGIN_ROOT);
 
-  const cacheRoot = path.join(codexHome(), 'plugins', 'cache', 'openai-bundled', 'computer-use');
-  try {
-    const versions = fs.readdirSync(cacheRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-    for (const version of versions) addCandidate(candidates, path.join(cacheRoot, version));
-  } catch {}
-
-  return candidates.find(validPluginRoot) || null;
+  for(const name of ['unified-computer-use','computer-use']) {
+    const cacheRoot = path.join(codexHome(), 'plugins', 'cache', 'openai-bundled', name);
+    try {
+      const versions = fs.readdirSync(cacheRoot, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+      for (const version of versions) addCandidate(candidates, path.join(cacheRoot, version));
+    } catch {}
+  }
+  return candidates.find(root=>validPluginRoot(root)||unifiedPlugin(root)) || null;
 }
 
 function findLegacyClient() {
@@ -168,10 +179,12 @@ function isCustomServer(server) {
 }
 
 function bridgeComponents() {
+  const pluginRoot=findPluginRoot();
   return {
     codexBin: findCodex(),
     nodeRepl: findNodeRepl(),
-    pluginRoot: findPluginRoot(),
+    pluginRoot,
+    surface:pluginRoot?(unifiedPlugin(pluginRoot)?'cua_repl':'legacy'):null,
   };
 }
 
@@ -308,6 +321,9 @@ function computerUsePrompt() {
   if (current.status !== 'configured' || !current.pluginRoot) return '';
   const skill = path.join(current.pluginRoot, 'skills', 'computer-use', 'SKILL.md');
   const delegate = path.join(__dirname, 'codex-computer-use.sh');
+  if (current.surface==='cua_repl') {
+    return `## macOS Computer Use\n\nUse the signed Codex delegate for a specific approved desktop task. Do not call OMP's imported node_repl directly. Start with ${JSON.stringify(delegate)} probe. Require a visible app result. For inspection use ${JSON.stringify(delegate)} --read-only -- "<bounded inspection>". The delegate must use its connected cua_repl tool and follow all action-time confirmation rules. Stop if the tool is missing or approval is required.`;
+  }
   return `## macOS Computer Use\n\nOMP does not own Codex's native Computer Use trust chain. Do not call OMP's imported node_repl or a direct computer-use MCP for desktop work. Delegate each exact, bounded desktop task to the signed Codex lane:\n\n${JSON.stringify(delegate)} --cwd \"$PWD\" -- \"<exact desktop task and acceptance evidence>\"\n\nFor inspection-only work, add --read-only. The delegated Codex agent must read ${skill}, use its connected node_repl MCP, and follow the skill's action-time confirmation policy. Generic delegation is not confirmation for a risky UI action. Quote any relevant explicit user-authored pre-approval exactly in the task; never infer or invent it. If the command reports quota, approval, or native-runtime failure, report that exact blocker and do not invent UI evidence. Run ${JSON.stringify(delegate)} probe for a read-only runtime proof.`;
 }
 

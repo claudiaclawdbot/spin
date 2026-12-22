@@ -1,0 +1,61 @@
+name: OMP beta validation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/beta-omp.yml'
+      - 'app/daily/**'
+      - 'scripts/lib/daily*.js'
+      - 'scripts/lib/mission.js'
+      - 'scripts/build-daily.sh'
+      - 'scripts/org'
+      - 'tests/daily.test.js'
+      - 'scripts/beta-omp.sh'
+      - 'scripts/lib/omp-beta-lock.json'
+      - 'scripts/lib/ceo-waterfall.sh'
+concurrency:
+  group: daily-compatibility-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.4'
+      - name: Audit and exercise the isolated beta CLI
+        run: bash scripts/beta-omp.sh setup
+      - name: Check worker flags without model credentials
+        run: |
+          set -eu
+          .spin-beta/node_modules/.bin/omp --help > "$RUNNER_TEMP/help"
+          for flag in --config --cwd --no-session --append-system-prompt; do
+            grep -F -- "$flag" "$RUNNER_TEMP/help"
+          done
+
+      - name: Exercise inbox, context isolation and review recovery
+        run: node --test tests/daily.test.js
+      - name: Launch the desktop UI with a disposable profile
+        if: runner.os == 'macOS'
+        run: bash scripts/build-daily.sh --test
+      - name: Save the ad-hoc signed Mac beta and checksum
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: SPIN-Daily-macOS
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            dist/SPIN-Daily-macOS-*.zip
+            dist/SPIN-Daily-macOS-*.zip.sha256

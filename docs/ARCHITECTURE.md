@@ -18,6 +18,18 @@ The first target is OMP-backed project floors. Direct `codex`, `claude`,
 `gemini`, and `ollama` lanes are outer fallback paths when OMP is unavailable or
 hard-fails, not the main product identity.
 
+## Daily companion
+
+The Mac beta adds an independent entry point above the project floors. A Swift window communicates with a local Node.js coordinator through a private pipe. That coordinator reads scoped project summaries, applies routing preferences, runs one step at a time and checks the evidence returned by each worker. It stores the cards and routing state in `daily.json` and job receipts under `org/jobs` in the Daily profile.
+
+No permanent model session is required. Markdown guides supply optional project excerpts. An advisor sees a bounded preview only on request. Each writer and reviewer runs through a selected CLI with its own task brief. Approved limit handoffs preserve the mission, round and draft evidence. A provider hold persists across restarts.
+
+Each project can override the workspace role preferences. A team plan has one lead and two or three same-project specialist missions. Each mission owns a writer, a reviewer and an optional approved limit handoff. The coordinator reserves starts for the waiting lead and verifies specialist receipts, draft hashes and current scope before assembling a bounded report. A restart blocks unfinished work. A saved draft can resume at review when its writer receipt, hash, round and brief still match. Navigator uses specialist counts and the lead’s result in project summaries. An optional project memory link records the approved mission, draft hash, date and project root digest. Only a completed lead can supply the 600-character excerpt for future project briefs.
+
+The local change workflow snapshots one selected tracked file, its staged blob and the base commit. The two subscription roles must remain independent after a handoff. Workers receive text and return a literal edit and verdict. Daily validates the edit and receipts, rechecks scope and uses a private Git index to assemble a one-file tree. A create-only ref transaction verifies HEAD and creates a local review branch. The commit identity and timestamp are stable for recovery. No checkout, project scripts, remote or OMP floor are involved.
+
+The original OMP supervisor below remains independent. Daily reads its registered projects and can enqueue a fixed report request on an eligible unpaused floor when the owner enables OMP and confirms. Daily’s launch budget does not control that supervisor.
+
 ## The five layers
 
 1. **Human (owner).** Sets direction, answers the four gated asks, funds wallets.
@@ -37,7 +49,11 @@ hard-fails, not the main product identity.
 
 ## One tick, in detail
 
-`workspace-ceo-tick.sh` loops forever (default every 900 s). Each tick:
+In the [source preview](BETA.md), the driver waits up to 900 seconds by default. It checks selected file timestamps every two seconds and wakes within about 30 seconds when jobs are running or queued. A dispatcher wake alone does not require a model call.
+
+The dispatcher stores business assignments, mission state and evidence with the queue under its existing lock. Delivery submits a draft and QA submits findings tied to its hash. After one correction, another rejection blocks the mission. A hash identifies the reviewed text and cannot establish whether the review was correct. Both workers share an OS account.
+
+Each tick:
 
 1. **Render** the cockpit — org state, provider status, inbox tail — to its pane.
 2. **Dispatch** (`omp-supervisor-once.sh`):
@@ -53,8 +69,8 @@ hard-fails, not the main product identity.
      or whose type isn't in that project's `allowed_job_types`;
    - update cmux status chips (display only — never executes through cmux).
 3. **Brain** (`workspace-ceo-agent.sh`) — *only if* watched inputs changed
-   (content hash over APPROVALS, INBOX, HUMAN_QUEUE, project STATE files, with
-   volatile timestamp fields stripped), or every Nth tick as a heartbeat. It calls
+   (content hash over APPROVALS, INBOX, HUMAN_QUEUE, GOALS and project STATE files, with
+   volatile timestamp fields stripped), or on a timed heartbeat (one hour by default). The first page of the Navigator brief is limited to 16 KiB. Instructions and pending approvals are separate. It calls
    the `org` CLI (never edits JSON by hand) to:
    - process human approvals (`org process-approval` moves them Pending → Processed);
    - decide each project's next step (`org queue-job`, `org set-handoff`, `org set-state`);

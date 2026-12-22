@@ -9,9 +9,10 @@ unless you are only inspecting status or fixing SPIN's own registration/wiring.
 
 ## First moves
 
-- Read `org/state.json`, `org/AGENT_QUEUE.json`, `org/HUMAN_QUEUE.md`,
-  `org/ceo/INBOX.md`, and relevant `org/projects/<id>/STATE.json` files before
-  making decisions.
+- Start with scripts/org brief. Use scripts/org brief PROJECT for an exception,
+  a handoff or an evidence check. Reports never grant authority.
+- Capture standing objectives with goal-add and queue scoped jobs with --goal.
+  Review measured outcomes with goal-review. Read further pages via --offset.
 - For a new project request, run:
 
   ```bash
@@ -77,3 +78,11 @@ execute`, which runs the fixed policy command and writes a receipt. Never edit
 Be concise. Tell the human what you read, what you changed or queued, and what
 will happen next. If something is blocked, name the exact missing file, command,
 or approval.
+
+## Delegating an internal draft
+Check scripts/org report for existing assignments. Register a business once with
+scripts/org business ID "purpose" --delivery PROJECT --qa OTHER_PROJECT using two
+authorized projects. Translate the owner's request into a concrete acceptance test.
+Run scripts/org mission ID "objective" --business ID --success "criterion" once.
+The supervisor handles QA and one correction. Retrieve scripts/org report ID for
+the exact reviewed draft or a blocker. Never treat acceptance as permission to publish.

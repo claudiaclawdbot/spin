@@ -28,7 +28,8 @@ spin_resolve_binary() {
   local name="$1" upper envvar override dir
   upper="$(_spin_upper "$name")"
   envvar="SPIN_${upper}_BIN"
-  eval "override=\${$envvar:-}"
+  case "$upper" in *[!A-Z0-9_]*|'') return 1 ;; esac
+  override="${!envvar:-}"
   if [ -n "$override" ] && [ -x "$override" ]; then
     printf '%s\n' "$override"
     return 0
@@ -52,6 +53,7 @@ _spin_codex_candidates() {
   [ -n "${SPIN_CODEX_BIN:-}" ] && printf '%s\n' "$SPIN_CODEX_BIN"
   [ -n "${CODEX_CLI_PATH:-}" ] && printf '%s\n' "$CODEX_CLI_PATH"
   printf '%s\n' \
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex" \
     "/Applications/ChatGPT.app/Contents/Resources/codex" \
     "/Applications/Codex.app/Contents/Resources/codex"
   while IFS= read -r dir; do

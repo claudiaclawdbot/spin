@@ -5,6 +5,12 @@ project floors, jobs, approvals, receipts, and supervisors. The macOS wrapper
 work is tracked separately in [APP_ROADMAP](APP_ROADMAP.md) so app packaging and
 core orchestration do not blur together.
 
+## December 21 source preview
+
+[Change history](../CHANGELOG.md) records the shipped Mac betas and the separate source preview. [PR #4](https://github.com/claudiaclawdbot/spin/pull/4) implements bounded briefs, persistent objectives and an internal delivery and QA workflow.
+
+Before promoting the preview, run a live OMP and cmux handoff in two isolated projects, verify recovery after a worker interruption, then rebuild and test the Mac bundle in a fresh profile. The automated restart test uses scripted workers. Open-ended strategy, financial budgets and automatic prioritization across businesses remain future work.
+
 ## 1. INBOX / receipts rotation
 
 `org/ceo/INBOX.md` and `RECEIPTS.md` grow forever; the brain reads tails so it

@@ -155,6 +155,7 @@ case "$cmd" in
 $(cat "$ROOT/scripts/lib/action-policy-prompt.md" 2>/dev/null || true)
 
 ## spin chat runtime
+Start with scripts/org brief instead of loading all raw history. Use scripts/org brief PROJECT only for a decision requiring project detail.
 The absolute SPIN root is: $ROOT
 Use absolute paths or run commands from \"\$SPIN_ROOT\" when touching org files."
     echo "${c_cyn}Connecting you to the Navigator…${c_off}  ${c_dim}(Ctrl-C or 'exit' to leave)${c_off}"

@@ -113,8 +113,8 @@ const queue = JSON.parse(fs.readFileSync(queueFile, 'utf8'));
 
 function persistQueue() {
   queue.updated_at = now;
-  const tmp = `${queueFile}.tmp.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(queue, null, 2) + '\n');
+  const tmp = queueFile+".tmp."+require("node:crypto").randomUUID();
+  fs.writeFileSync(tmp, JSON.stringify(queue, null, 2) + '\n',{mode:0o600,flag:'wx'});
   fs.renameSync(tmp, queueFile);
 }
 
@@ -433,6 +433,11 @@ function dispatchQueuedJobs() {
       job.result = 'Invalid job id; only letters, numbers, dot, underscore, colon, and hyphen are allowed.';
       continue;
     }
+    if (job.mission_id && !queue.missions?.some(m=>m.id===job.mission_id &&
+        m.current===job.id && m.status===job.role && ['delivery','qa'].includes(m.status))) {
+      job.status='blocked'; job.result='Stale mission assignment'; job.blocked_at=now;
+      continue;
+    }
     if (!dependenciesReady(job)) continue;
 
     const project = harness.projects?.[job.project_id];
@@ -483,7 +488,8 @@ function dispatchQueuedJobs() {
         {
           OMP_JOB_ID: String(job.id),
           OMP_JOB_TYPE: String(job.type),
-          OMP_JOB_DESCRIPTION: String(job.description || ''),
+          OMP_JOB_DESCRIPTION: String(job.description || '') +
+            (job.goal_id ? '\nGoal: '+job.goal_id+' | Success criterion: '+job.success : ''),
           OMP_RESOURCE_CLASS: resourceClass,
           OMP_PROJECT_ID: String(job.project_id),
           OMP_RC_FILE: rcFile,
@@ -561,6 +567,13 @@ function dispatchQueuedJobs() {
         'printf "%s\\n" "$rc" > "$OMP_RC_FILE"',
         'exit "$rc"',
       ].join('\n');
+      // A crash during launch must never silently rerun a managed assignment.
+      if (job.mission_id) {
+        job.status='blocked';
+        job.result='Dispatch interrupted. Inspect worker before retrying.';
+        persistQueue();
+        delete job.result;
+      }
       const child = cp.spawn('bash', ['-c', wrapper], {
         cwd: root,
         detached: true,
@@ -630,6 +643,11 @@ function dispatchQueuedJobs() {
 
 // ── 3. Run ───────────────────────────────────────────────────────────────────
 markRunningJobs();
+if (queue.missions?.length) {
+  const ops=require(path.join(root,'scripts','lib','mission.js'));
+  ops.advance(queue,harness.projects,now);
+  persistQueue();
+}
 const dispatched = dispatchQueuedJobs();
 persistQueue();
 releaseQueueLock();

@@ -34,7 +34,9 @@ const ROOT = process.env.SPIN_ROOT || process.env.OMP_ROOT ||
 const runtime = require(path.join(selfDir, 'lib', 'spin-runtime.js'));
 const { jobNeedsAttention } = require(path.join(selfDir, 'lib', 'job-attention.js'));
 const ORG = path.join(ROOT, 'org');
+const brief = (...args) => require(path.join(selfDir,'lib','brief.js')).brief(...args);
 const F = {
+  goals: path.join(ORG,'GOALS.json'),
   harness:   path.join(ORG, 'OMP_HARNESS.json'),
   queue:     path.join(ORG, 'AGENT_QUEUE.json'),
   state:     path.join(ORG, 'state.json'),
@@ -75,11 +77,11 @@ function withLock(name, fn) {
 
 function readJSON(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
-  catch (e) { if (fallback !== undefined) return fallback; die(3, `cannot read ${path.basename(file)}: ${e.message}`); }
+  catch (e) { if (e.code === 'ENOENT' && fallback !== undefined) return fallback; die(3, `cannot read ${path.basename(file)}: ${e.message}`); }
 }
 function writeJSONatomic(file, obj) {
-  const tmp = `${file}.tmp.${process.pid}`;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n');
+  const tmp = file+'.tmp.'+require('node:crypto').randomUUID();
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2) + '\n', {flag:'wx', mode:0o600});
   fs.renameSync(tmp, file);
 }
 function appendLine(file, line) {
@@ -141,7 +143,89 @@ function resourceClass(raw) {
 }
 
 // ── verbs ───────────────────────────────────────────────────────────────────
+function goals() {
+  if (fs.existsSync(F.goals) && !fs.lstatSync(F.goals).isFile()) throw Error('unsafe goals file');
+  const data = readJSON(F.goals,{version:1,goals:[]});
+  if (data.version !== 1 || !Array.isArray(data.goals)) throw Error('invalid goals file');
+  return data;
+}
+function missionCommand(action,p) {
+  const ops=require(path.join(selfDir,'lib','mission.js'));
+  if (action==='report') return ok(JSON.stringify(ops.report(readJSON(F.queue,{jobs:[]}),p.pos[0]),null,2));
+  const text=action==='submit'?readStdin().trim():'';
+  const result=withLock('queue',()=>{
+    const queue=readJSON(F.queue,{jobs:[],version:1});
+    const value=action==='submit' ? ops.submit(queue,process.env,p.pos[0],text)
+      : ops[action](queue,readJSON(F.harness).projects,p.pos,p.flags,nowISO());
+    queue.updated_at=nowISO();
+    writeJSONatomic(F.queue,queue);
+    return value;
+  });
+  ok(JSON.stringify(result));
+}
 const verbs = {
+  business(p) { missionCommand('business',p); },
+  mission(p) { missionCommand('start',p); },
+  submit(p) { missionCommand('submit',p); },
+  report(p) { missionCommand('report',p); },
+  brief(p) {
+    ok(brief(ORG,p.pos[0],Number(p.flags.offset || 0)));
+  },
+  'queue-report'(p) {
+    const [project,id,expected]=p.pos;
+    if(!validProjectId(project)||!/^daily-report-[a-f0-9-]{36}$/.test(id)) die(2,'invalid report target');
+    const context=require(path.join(selfDir,'lib','daily-context'));
+    // Serialize with the normal dispatcher. This entry point takes no freeform
+    // job text, provider, project path, implementation role or command.
+    withLock('queue',()=>{
+      if(fs.existsSync(path.join(F.runs,'STOP'))) throw Error('Workspace paused');
+      const item=readJSON(F.harness).projects?.[project];
+      if(!item||!Array.isArray(item.allowed_job_types)||!item.allowed_job_types.includes('read-only-worker')||
+        !path.isAbsolute(item.code_path)||context.hash(path.resolve(item.code_path))!==expected)
+        throw Error('Project registration changed');
+      const q=readJSON(F.queue);
+      if(q.jobs.some(j=>j.id===id||j.project_id===project&&['queued','running'].includes(j.status)))
+        throw Error('Project already has queued or running work');
+      q.jobs.push({id,project_id:project,type:'read-only-worker',description:context.request,
+        status:'queued',created_at:nowISO(),resource_class:'normal',max_runtime_seconds:300});
+      q.updated_at=nowISO();
+      writeJSONatomic(F.queue,q);
+    });
+    ok(id);
+  },
+  'goal-add'(p) {
+    const [id,objective] = p.pos, success = p.flags.success;
+    const projects = [...new Set(String(p.flags.projects || '').split(','))];
+    const registry = readJSON(F.harness).projects;
+    if (!validProjectId(id) || id.length>64 || !objective?.trim() || objective.length>240 ||
+        typeof success !== 'string' || !success.trim() || success.length>200 ||
+        projects.length>16 || projects.some(x=>!validProjectId(x)||x.length>100||!Object.hasOwn(registry,x)))
+      throw Error('expected goal-add ID "objective" --projects id[,id] --success "measurable result"');
+    withLock('queue',()=>{
+      const data=goals();
+      if (data.goals.some(g=>g.id===id)) throw Error('duplicate goal');
+      data.goals.push({id,objective,success,projects,status:'active',created_at:nowISO()});
+      writeJSONatomic(F.goals,data);
+    });
+    ok(id);
+  },
+  'goal-review'(p) {
+    const [id,status,evidence] = p.pos;
+    if (!['active','paused','achieved'].includes(status) || !evidence?.trim() || evidence.length>500)
+      throw Error('expected goal-review ID active|paused|achieved "evidence"');
+    withLock('queue',()=>{
+      const data=goals(), goal=data.goals.find(g=>g.id===id);
+      if (!goal) throw Error('unknown goal');
+      const jobs=readJSON(F.queue,{jobs:[]}).jobs.filter(j=>j.goal_id===id);
+      if (status==='achieved' && (!jobs.some(j=>j.status==='completed') ||
+        jobs.some(j=>['queued','running'].includes(j.status)||jobNeedsAttention(j))))
+        throw Error('review unfinished work first');
+      goal.status=status;
+      (goal.reviews ||= []).push({status,evidence,at:nowISO()});
+      writeJSONatomic(F.goals,data);
+    });
+    ok(status);
+  },
   'queue-job'(p) {
     const [project, type, ...rest] = p.pos;
     const description = p.flags.description || rest.join(' ');
@@ -150,7 +234,7 @@ const verbs = {
     if (!validProjectId(project)) die(2, `invalid project_id "${project}"`);
     const harness = readJSON(F.harness);
     const proj = harness.projects && harness.projects[project];
-    if (!proj) die(2, `unknown project_id "${project}" — register it in OMP_HARNESS.json (or run bootstrap-project.sh)`);
+    if (!Object.hasOwn(harness.projects || {},project) || !proj) die(2, `unknown project_id "${project}" — register it in OMP_HARNESS.json (or run bootstrap-project.sh)`);
     if (proj.allowed_job_types && !proj.allowed_job_types.includes(type))
       die(2, `job type "${type}" not in allowed_job_types for ${project}: [${proj.allowed_job_types.join(', ')}]`);
     return withLock('queue', () => {
@@ -167,6 +251,13 @@ const verbs = {
         const seconds = parseInt(p.flags['max-runtime'], 10);
         if (!Number.isInteger(seconds) || seconds < 1) die(2, 'max runtime must be a positive integer');
         job.max_runtime_seconds = seconds;
+      }
+      if (hasFlag(p.flags,'goal')) {
+        const goal=goals().goals.find(g=>g.id===p.flags.goal);
+        if (!goal || goal.status!=='active' || !goal.projects.includes(project))
+          throw Error('goal unavailable for project');
+        job.goal_id=goal.id;
+        job.success=goal.success;
       }
       q.jobs.push(job);
       q.updated_at = nowISO();
@@ -187,6 +278,7 @@ const verbs = {
       const q = readJSON(F.queue, { jobs: [] });
       const job = (q.jobs || []).find(entry => entry.id === id);
       if (!job) die(2, `job id "${id}" not found`);
+      if (job.mission_id) throw Error('managed assignments cannot be edited or requeued');
       if (!['queued', 'blocked'].includes(job.status))
         die(2, `job "${id}" cannot be updated while status is ${job.status}`);
       if (hasFlag(p.flags, 'description')) {
@@ -404,8 +496,18 @@ const verbs = {
 
 // ── dispatch ─────────────────────────────────────────────────────────────────
 const [, , verb, ...rest] = process.argv;
+if (verb === 'daily') {
+  try { require('./lib/daily').start(); } catch (error) { die(3,error.message); }
+  return;
+}
 if (!verb || verb === 'help' || verb === '--help' || verb === '-h') {
   ok('org — SPIN state CLI. Verbs:');
+  ok('  daily   start the isolated desktop JSON-lines bridge on stdin');
+  ok('  business ID "purpose" --delivery PROJECT --qa PROJECT');
+  ok('  mission ID "internal draft objective" --business ID --success "criterion"');
+  ok('  report [mission-id]   submit draft|pass|revise (worker stdin only)');
+  ok('  brief [project] [--offset N]   goal-add ID "objective" --projects id[,id] --success "result"');
+  ok('  goal-review ID active|paused|achieved "evidence"   queue-job accepts --goal ID');
   ok('  queue-job <project> <type> "<desc>" [--max-runtime SEC] [--after ID[,ID...]]');
   ok('  update-job <id> [--description "..."] [--max-runtime SEC] [--after ID[,ID...]] [--clear-after] [--requeue]');
   ok('  acknowledge-job <id> [--note "..."]');
@@ -415,5 +517,5 @@ if (!verb || verb === 'help' || verb === '--help' || verb === '-h') {
   ok('  receipt [--file F]                      inbox <project> "<msg>"                show [--json]');
   process.exit(verb ? 0 : 1);
 }
-if (!verbs[verb]) die(1, `unknown verb "${verb}" (try: org help)`);
-verbs[verb](parse(rest));
+if (!Object.hasOwn(verbs,verb)) die(1, `unknown verb "${verb}" (try: org help)`);
+try { verbs[verb](parse(rest)); } catch (error) { die(2,error.message); }
