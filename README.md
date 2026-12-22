@@ -24,6 +24,10 @@ Open **Navigator** to see what changed across projects. Each row leads to a date
 
 Choose **Brief & delegate** to add up to two project documents to an assignment. To share a finding across projects, select one passage from an approved result. The receiving agent gets its own project notes and the passage you selected. [How to delegate with context](docs/BETA.md#brief-and-delegate).
 
+Use **Delegate to a team…** to give two or three specialists separate briefs. A project lead combines their reviewed findings. You can remember up to 600 characters from the lead for future briefs in that project.
+
+**Propose a file change…** turns a small, scoped request into a reviewed change on a new local Git branch. You select the file and see what the two accounts will receive. Daily leaves the checkout and staged edits alone. [How local changes work](docs/BETA.md#review-a-file-change).
+
 Optional **Ask for advice…** previews the exact prompt, capped at 8 KiB. Progress summaries and completed result excerpts are opt-in. The advisor has no dispatch authority.
 
 For routine internal drafts, check **Let Navigator file passing internal drafts** before starting a review. Verified results move to **Completed**. Review failures and manual replies stay visible. You can reopen the result and inspect the evidence. [How Navigator manages context](docs/BETA.md#manage-by-exception).
@@ -37,6 +41,7 @@ The original **SPIN for Mac** remains the OMP and cmux workspace. Each project h
 | Stop repeating decisions | Pin a note to its project. A new brief can include four recent pins, up to 800 characters each. |
 | Continue in another tool | Choose **Hand off…** and **Copy & open**. Paste the brief in ChatGPT, Claude, Grok or Cursor. Use **Add result** when the reply is ready. |
 | Delegate across projects | Use **Ask Navigator** (⌘ J) to preview separate project briefs. **Save plan** keeps them local. Choose your writer and reviewer, then start reviews when ready. |
+| Open a project | Ask Navigator to “Open Studio in Cursor” or “Show Studio in Finder” using the exact project name. These commands use zero agent starts. |
 | Build on a result | **My plans** groups the results. Use **Follow up…** to carry the previous draft into another task for the same project. |
 | Pick up tomorrow | Search with **⌘ K**, review **Needs you** or open the owner brief. |
 

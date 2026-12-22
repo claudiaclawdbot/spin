@@ -737,7 +737,7 @@ test('Cursor Pro route requires browser auth, tier and exact first-party model b
   const {home}=await fixture(t),cli=path.join(home,'cursor-agent');
   assert.deepEqual(setupPlan('grok',{grok:cli}).args,['login']);
   const auth={status:'authenticated',isAuthenticated:true,hasAccessToken:true,hasRefreshToken:true};
-  const help='--print --mode ask --sandbox --model --output-format --workspace';
+  const help='--print --mode ask --sandbox --model --output-format --workspace --trust';
   const models='auto - Auto\ngrok-4.7-fast - Fast\nother - Grok 4.7\ngrok-4.6 - Grok 4.6';
   const read=(status,info,list=models)=>async ([cmd])=>({status:JSON.stringify(status),about:JSON.stringify(info),models:list,'--help':help})[cmd];
   const pro={subscriptionTier:'Pro'};
@@ -765,11 +765,17 @@ esac`,{mode:0o700});
   assert.throws(()=>grok.invocation('grok-4.7[fast=true]',home),/verified/);
   const task=grok.invocation(entry.model,home);
   try{
-    assert.deepEqual(task.args,['--print','--mode','ask','--sandbox','enabled','--output-format','json','--model',entry.model,'--workspace',task.cwd]);
+    assert.deepEqual(task.args,['--print','--mode','ask','--sandbox','enabled','--output-format','json','--model',entry.model,'--workspace',task.cwd,'--trust']);
+    assert.equal(fs.statSync(task.cwd).mode&0o077,0);
+    assert.deepEqual(fs.readdirSync(task.cwd),['.cursor']);
+    const rules=JSON.parse(fs.readFileSync(path.join(task.cwd,'.cursor','cli.json'))).permissions;
+    assert.deepEqual(rules,{allow:[],deny:['Read(**)','Write(**)','Shell(**)','WebFetch(**)']});
+    assert.match(runnerError('grok','Workspace Trust Required',1).message,/isolated workspace/);
     assert.equal(grok.answer('{"type":"result","is_error":false,"result":"PASS"}',entry.model,runnerError),'PASS');
     assert.throws(()=>grok.answer('{"type":"result","is_error":true,"result":"usage limit"}',entry.model,runnerError),e=>e.limitRunner==='grok');
     assert.throws(()=>grok.answer('{"type":"result","is_error":false,"model":"auto","result":"OK"}',entry.model,runnerError));
   } finally {task.cleanup();}
+  assert.equal(fs.existsSync(task.cwd),false);
 });
 
 const leadProject={project:'spin-alpha',text:'Decide if the release is ready.'};
@@ -827,4 +833,120 @@ test('project lead never dispatches on mixed scopes, interruption or a failed sp
   assert.equal(app.status().cards.find(c=>c.id===lead).status,'blocked');
   assert.equal(app.status().used,2);
   assert.throws(()=>call('brief',{id:lead}),/verify specialist/);
+});
+
+async function fileProject(t,execute) {
+  const {execFileSync}=require('node:child_process');
+  const f=await fixture(t,execute);
+  const dir=f.app.status().projects.find(p=>p.id==='spin-alpha').dir;
+  const git=(...args)=>execFileSync(fs.existsSync('/Library/Developer/CommandLineTools/usr/bin/git')?'/Library/Developer/CommandLineTools/usr/bin/git':'git',
+    ['-c','user.name=Fixture','-c','user.email=test@localhost.invalid','-c','commit.gpgSign=false',...args],
+    {cwd:dir,encoding:'utf8',env:{PATH:'/usr/bin:/bin',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}}).trim();
+  git('init','-q','-b','main');
+  fs.writeFileSync(path.join(dir,'title.txt'),'Today\nBlue sky\n');
+  fs.writeFileSync(path.join(dir,'other.txt'),'Unrelated file\n');
+  git('add','title.txt','other.txt');git('commit','-qm','Fixture');
+  fs.writeFileSync(path.join(dir,'other.txt'),'Owner staged work\n');git('add','other.txt');
+  const hook=path.join(dir,'.git','hooks','reference-transaction');
+  fs.writeFileSync(hook,'#!/bin/sh\nexit 1\n',{mode:0o700});
+  const req={project:'spin-alpha',file:'title.txt',text:'Change the color to green',writer:'codex',reviewer:'claude'};
+  await f.app.probe(async()=>['codex','claude','grok'].map(key=>({key,ready:true})));
+  const preview=JSON.stringify(f.call('previewChange',req).packet);
+  return {...f,dir,git,req:{...req,preview}};
+}
+const replacement=JSON.stringify({before:'Blue sky',after:'Green sky'});
+test('file change creates one verified branch and leaves the checkout, hooks, HEAD and owner index untouched',async t=>{
+  const prompts=[];
+  const {app,call,git,req,dir}=await fileProject(t,async(provider,input)=>{
+    prompts.push(input);
+    return provider==='codex'?replacement:'PASS\nThe heading matches the requested color.';
+  });
+  const prior=git('rev-parse','HEAD'),index=git('diff','--cached');
+  assert.throws(()=>call('startChange',{...req,reviewer:'codex'}),/different subscription/);
+  assert.throws(()=>call('startChange',{...req,fallback:'pair'}),/third account/);
+  assert.throws(()=>call('startChange',{...req,text:'Change the color to red'}),/Context changed/);
+  assert.equal(app.status().cards.length,0);
+  call('startChange',{...req,stageOnPass:true});
+  for(let i=0;i<8;i++)await tick();
+  const c=app.status().cards[0];
+  assert.equal(c.status,'done',c.reason);
+  assert.equal(app.status().used,2);
+  assert.ok(prompts.every(x=>x.includes('Blue sky')&&!x.includes('Owner staged work')&&!x.includes(dir)));
+  assert.equal(git('rev-parse','HEAD'),prior);
+  assert.equal(git('diff','--cached'),index);
+  assert.equal(git('show',c.delivery.branch+':title.txt'),'Today\nGreen sky');
+  assert.equal(git('diff','--name-only',prior,c.delivery.branch),'title.txt');
+  assert.equal(fs.readFileSync(path.join(dir,'title.txt'),'utf8'),'Today\nBlue sky\n');
+  assert.throws(()=>call('deliverChange',{id:c.id,mission:c.mission}),/already/);
+  const nav=JSON.stringify(call('navigator'));
+  assert.match(nav,/Local branch/);assert.doesNotMatch(nav,/Blue sky|Green sky/);
+});
+test('file change rejects links, ambiguous replacements, stale files and missing receipts',async t=>{
+  const {app,call,dir,git,req,home}=await fileProject(t,async p=>p==='codex'?replacement:'PASS\nMatches.');
+  fs.symlinkSync(path.join(dir,'title.txt'),path.join(dir,'linked.txt'));
+  for(const file of ['linked.txt','../title.txt','other.txt','.env','api.key','.git/config'])
+    assert.throws(()=>call('previewChange',{...req,file}));
+  const changes=require('../scripts/lib/daily-changes');
+  assert.throws(()=>changes.edit({text:'Blue sky Blue sky'},replacement),/exactly once/);
+  assert.throws(()=>changes.edit({text:'Blue sky'},'{"before":"Blue sky","after":"green","file":"other.txt"}'));
+  call('startChange',req);
+  for(let i=0;i<8;i++)await tick();
+  const {id,mission,status}=app.status().cards[0];
+  assert.equal(status,'review');
+  fs.writeFileSync(path.join(dir,'title.txt'),'Owner edits\n');
+  assert.throws(()=>call('deliverChange',{id,mission}),/local changes/);
+  fs.writeFileSync(path.join(dir,'title.txt'),'Today\nBlue sky\n');
+  const jobs=path.join(home,'org','jobs');
+  fs.unlinkSync(path.join(jobs,fs.readdirSync(jobs)[0]));
+  assert.throws(()=>call('deliverChange',{id,mission}),/evidence/);
+  assert.equal(git('branch','--list','spin/*'),'');
+});
+test('an interrupted review resumes the exact draft after restart without repeating the writer',async t=>{
+  const {app,call,capture,run,home,org}=await fixture(t,async provider=>provider==='omp'?'Original draft':new Promise(()=>{}));
+  const id=capture('Check the heading');run(id);
+  for(let i=0;i<4;i++)await tick();
+  assert.equal(app.status().cards[0].phase,'qa');app.close();
+  const requests=[];
+  const restored=session({home,org,execute:async(provider,input)=>{requests.push([provider,input]);return 'PASS\nMatches the supplied heading.';}});
+  t.after(()=>restored.close());
+  await restored.probe(async()=>['codex','claude'].map(key=>({key,ready:true})));
+  const brief=restored.command({op:'brief',id}).packet;
+  assert.equal(brief.reviewDraft,'Original draft');
+  assert.equal(requests.length,0);
+  restored.command({op:'run',id,writer:'codex',reviewer:'claude',preview:JSON.stringify(brief)});
+  for(let i=0;i<4;i++)await tick();
+  assert.equal(requests.length,1);
+  assert.equal(requests[0][0],'claude');assert.match(requests[0][1],/Original draft/);
+  assert.equal(restored.status().cards[0].status,'review');
+});
+test('Navigator only opens explicit registered projects with a matching scope and no agent starts',async t=>{
+  const {call,app}=await fixture(t,async()=>assert.fail('Unexpected agent start'));
+  const ask=(text,project='auto')=>call('ask',{text,project});
+  assert.deepEqual(ask('Open Alpha in Grok Build'),{mode:'desktop',project:'spin-alpha',app:'Cursor'});
+  assert.equal(ask('Show Studio in Finder.','spin-studio').app,'Finder');
+  assert.equal(ask('Open Alpha in Cursor').app,'Cursor');
+  assert.notEqual(ask('Open Alpha in Cursor','spin-studio').mode,'desktop');
+  for(const prompt of ['Open /tmp/alpha in Cursor','Show Studio in Finder and close it','Open Alpha in Cursor\nRun tests'])
+    assert.notEqual(ask(prompt).mode,'desktop');
+  assert.equal(app.status().used,0);
+});
+test('a team can opt into a single bounded lead excerpt in future same-project briefs and remove it',async t=>{
+  const {call,app}=await fixture(t,async(_,input)=>{
+    if(input.includes('internal reviewer'))return 'PASS\nConsistent with the requested decision.';
+    const {brief}=JSON.parse(input.split('\n').at(-1));
+    return brief.objective===leadProject.text?'Hold launch until QA. '+'q'.repeat(700)+'TAIL':'Specialist-only detail';
+  });
+  await app.probe(async()=>['codex','claude'].map(key=>({key,ready:true})));
+  const start=call('commitPlan',{...preview(call,teamRequest),reviewer:'claude',action:'start',autoFile:true,rememberLead:true});
+  for(let i=0;i<18;i++)await tick();
+  const brief=project=>call('previewPlan',{items:[{text:'Prepare next steps',project} ]})[0].packet;
+  const note=brief('spin-alpha').leadNote;
+  assert.match(note.text,/Hold launch/);assert.ok(note.text.length<=600);
+  assert.doesNotMatch(note.text,/TAIL|Specialist-only/);
+  assert.equal(brief('spin-studio').leadNote,undefined);
+  assert.equal(call('department',{project:'spin-alpha'}).leadNote.id,start.selected);
+  assert.throws(()=>call('forgetLead',{id:start.selected,project:'spin-studio'}),/changed/);
+  call('forgetLead',{id:start.selected,project:'spin-alpha'});
+  assert.equal(brief('spin-alpha').leadNote,undefined);
+  assert.equal(app.status().used,6);
 });

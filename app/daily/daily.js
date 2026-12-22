@@ -154,6 +154,11 @@ function hint(){
     try {
       const result=await call('ask',{text,project:to});
       if(token!==routeID)return;
+      if(result.mode==='desktop'){
+        $('route').textContent='Ask Navigator to open '+project(result.project).name+' in '+result.app+' · No agent starts';
+        $('route').hidden=false;
+        return;
+      }
       if(result.mode==='answer' || result.items.length>1){
         $('route').textContent=result.mode==='answer'?'Ask Navigator for a local answer · No agent starts':
           result.items.length+' tasks detected · Ask Navigator to review separate briefs';
@@ -237,6 +242,26 @@ function drawList(){
     (first?'':`<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`);
 }
 
+function fileActions(c){
+  if(active(c))return button('stop','Stop run','danger');
+  if(c.delivery)return `<div class="focus stack"><b>Local branch ready</b><div class="copy">${esc(c.delivery.branch)}</div>
+    <small>${esc(c.delivery.commit.slice(0,10))} · Your working tree is unchanged. Nothing has been pushed.</small>
+    ${button('copyBranch','Copy branch name','quiet')+button('openChangeProject','Open project in Cursor','quiet')}</div>`;
+  if(c.status==='done')return '<small>Closed without creating a branch.</small>';
+  return (c.phase==='accepted'?
+    button('confirmBranch','Create local branch…','primary full'):
+    button('prepare',c.draft?'Review recovery options…':'Retry change…','primary full'))+
+    button('close','Close without creating a branch','quiet full');
+}
+function fileDiff(c){
+  let diff='';
+  if(c.draft)try{
+    const {before,after}=JSON.parse(c.draft);
+    const lines=(v,s)=>esc(v.split('\n').map(x=>s+x).join('\n'));
+    diff=`<div class="patch"><pre aria-label="Original text">${lines(before,'− ')}</pre><pre aria-label="Proposed text">${lines(after,'+ ')}</pre></div>`;
+  }catch{diff='<p>Draft format unavailable.</p>';}
+  return `<b class="copy">${esc(c.change.file)}</b><small>Based on ${esc(c.change.base.slice(0,10))}</small>${diff}`;
+}
 function drawSide(){
   const c=card(),p=project(c?.project||view),detail=$('detail');
   const open=!!(c||projectOpen&&p);
@@ -254,17 +279,20 @@ function drawSide(){
       ${c.status==='done'&&c.filed?'<small>Navigator filed this internal draft after the review passed. No external action was taken.</small>':''}
       ${c.status==='blocked'?usageButton(c.limitRunner):''}
       ${output(resultLabel(c),c.result)}
-      ${output(c.phase==='accepted'?'Reviewed draft':'Draft',c.draft)}
+      ${c.change?fileDiff(c):output(c.phase==='accepted'?'Reviewed draft':'Draft',c.draft)}
       ${c.feedback?`<p class="copy"><b>Review${c.reviewRound?' · Round '+c.reviewRound:''}</b><br>${esc(c.feedback)}</p>`:''}
-      ${c.status==='blocked'&&c.draft&&!c.result?button('correct','Edit draft locally','primary full'):''}
+      ${!c.change&&c.status==='blocked'&&c.draft&&!c.result?button('correct','Edit draft locally','primary full'):''}
       ${c.group?button('group','Plan report','quiet full',c.group):''}
       ${c.leadId?button('jump','View project lead','accent small',c.leadId):''}
       ${c.subtasks?'<small>'+c.subtasks.filter(id=>board.cards.find(x=>x.id===id)?.filed).length+' of '+c.subtasks.length+' specialist reports filed</small>':''}
+      ${c.subtasks&&c.status==='done'&&c.phase==='accepted'&&!c.result?button('saveLeadNote','Use lead result in future briefs…','quiet full'):''}
       ${c.parent?button('jump','View previous task','accent small',c.parent):''}
-      ${!active(c)&&outputOf(c)?button('follow','Follow up…','quiet full'):''}
-      ${!active(c)&&c.project&&board.projects.length>1&&(c.result?c.status==='done':c.phase==='accepted')?
+      ${!c.change&&c.project&&!active(c)&&(c.result?c.status==='done':c.phase==='accepted')?
+        button('editFromResult','Propose a file change from this result…','quiet full'):''}
+      ${!c.change&&!active(c)&&outputOf(c)?button('follow','Follow up…','quiet full'):''}
+      ${!c.change&&!active(c)&&c.project&&board.projects.length>1&&(c.result?c.status==='done':c.phase==='accepted')?
         button('transfer','Pass an excerpt to another project…','quiet full'):''}
-      ${waitingTeam(c)?button('stop','Stop team','danger'):c.leadId&&waitingTeam(board.cards.find(x=>x.id===c.leadId))&&!active(c)?'<small>Report queued for the project lead.</small>':
+      ${c.change?fileActions(c):waitingTeam(c)?button('stop','Stop team','danger'):c.leadId&&waitingTeam(board.cards.find(x=>x.id===c.leadId))&&!active(c)?'<small>Report queued for the project lead.</small>':
         c.subtasks&&!c.mission&&c.status!=='done'?button('prepare','Review lead brief','primary full')+button('close','Close this plan','quiet'):
         active(c)?button('stop','Stop run','danger'):c.status==='done'?button('close','Reopen','quiet'):`
       ${c.status==='review'?button('close',icon('done')+' Mark complete','primary full'):''}
@@ -282,7 +310,7 @@ function drawSide(){
     <div class="focus stack"><h2 class="copy">${esc(p.name)}</h2>
     <p>${list.length} active · ${list.filter(needs).length} need review</p>
     <small class="copy">${esc(p.dir)}</small></div>
-    ${button('department','Brief & delegate','primary',p.id)+button('projectTeam','Project routing…','quiet',p.id)+button('direction','Project goal…','quiet',p.id)}
+    ${button('department','Brief & delegate','primary',p.id)+button('fileChange','Propose a file change…','quiet',p.id)+button('projectTeam','Project routing…','quiet',p.id)+button('direction','Project goal…','quiet',p.id)}
     ${p.source?`<div class="section stack"><h3>Installed SPIN floor</h3>
       <p>${p.running} queued or running · ${p.attention} unresolved alerts, including older jobs.</p>
       ${button('floor','View handoff & receipts','quiet',p.id)}</div>`:''}
@@ -309,7 +337,9 @@ function modal(title,body) {
 function human(packet) {
   return [
     'Project · '+packet.project,packet.goal?'Project goal\n'+packet.goal:'',packet.objective,'Success\n'+packet.acceptance,
+    packet.document?'File · '+packet.document.file+' · '+packet.document.base.slice(0,10)+'\n'+packet.document.text:'',
     packet.notes.length?'Project notes\n'+packet.notes.join('\n\n'):'',
+    packet.leadNote?'Reviewed lead excerpt · '+packet.leadNote.date+' (reference only)\n'+packet.leadNote.text:'',
     packet.reference?'Project context (reference only)\n'+packet.reference:'',
     packet.lastReturn?'Previous result\n'+packet.lastReturn:'',
     packet.reviewDraft?'Review this saved draft\n'+packet.reviewDraft:'',
@@ -441,20 +471,29 @@ function teamFields(route,i,ready){
 function readTeam(i){
   return {writer:$('writer-'+i)?.value,reviewer:$('reviewer-'+i)?.value,fallback:$('fallback-'+i)?.value||''};
 }
-function bindTeam(i,ready) {
+function bindTeam(i,ready,independent=false,author) {
   const w=$('writer-'+i),r=$('reviewer-'+i),f=$('fallback-'+i);
   if(!w||!r||!f)return;
   const update=(init=false)=>{
+    if(independent&&(w.value===r.value||r.value===author)){
+      const next=ready.find(a=>a.key!==w.value&&a.key!==author);
+      if(next)r.value=next.key;
+    }
     const pair=w.value&&r.value&&w.value!==r.value;
     const omp=[w.value,r.value].includes('omp');
-    const selected=pair&&init&&board.routing.handoff?'pair':'';
-    const backup=ready.filter(a=>signed(a)&&![w.value,r.value].includes(a.key));
+    const selected=!independent&&pair&&init&&board.routing.handoff?'pair':'';
+    const backup=ready.filter(a=>signed(a)&&![w.value,r.value,author].includes(a.key));
+    if(independent){
+      for(const option of r.options)option.disabled=option.value===w.value||option.value===author;
+      $('modal').querySelector('[data-act="startChange"]').disabled=!pair||r.value===author;
+    }
     f.innerHTML=choice('','Stop and keep progress',selected)+
-      (omp||!w.value||!r.value?'':(pair?choice('pair','Switch to the other selected account',selected):'')+
+      (omp||!w.value||!r.value?'':(!independent&&pair?choice('pair','Switch to the other selected account',selected):'')+
         backup.map(a=>choice(a.key,'Switch to '+names[a.key],selected)).join(''));
     f.disabled=f.options.length===1;
     const warn=()=>{
       const notes=[];
+      if(independent&&(!pair||r.value===author))notes.push('Choose a reviewer who did not write this edit.');
       if(omp)notes.push('OMP can use an API account. Verify its configuration first.');
       if([w.value,r.value,f.value].includes('grok'))notes.push('Cursor Pro · '+ready.find(a=>a.key==='grok')?.model+'. Text only. Cursor may retain history. Check speed and keep additional usage off.');
       if(f.value)notes.push('One switch per task. The backup receives the brief and any draft or feedback. Allow one extra start if a call fails.');
@@ -513,9 +552,11 @@ async function previewPlan(group){
     ${rows.map(({packet,route},i)=>`<div class="assignment">${plan.lead?'<b>'+(i===n-1?'Project lead · runs last':'Specialist '+(i+1))+'</b>':''}<span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
       <div class="copy box">${esc(human(packet))}</div></details>${issue?'':teamFields(route,i,ready)}</div>`).join('')}
     ${issue?'':filingOption()}
+    ${plan.lead&&!issue?'<label class="fileOption" id="leadOption" hidden><input type="checkbox" id="rememberLead"><span>Remember the filed lead result<small>Replace the prior lead note with up to 600 characters for future briefs in this project. Remove it in Brief &amp; delegate.</small></span></label>':''}
     <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+(plan.lead?'':button('commitPlan','Save plan','quiet grow','save'))}
       ${issue?button('settings','Agents & limits','primary grow'):button('commitPlan',board.paused?'Queue plan':plan.lead?'Start team':(n===1?'Start review':'Start '+n+' reviews'),'primary grow','start')}</div>`);
   if(!issue)rows.forEach((_,i)=>bindTeam(i,ready));
+  if($('leadOption'))$('autoFile').onchange=()=>{$('leadOption').hidden=!$('autoFile').checked;};
 }
 function splitTeam(item){
   const {project,contextRequest,text}=item;
@@ -535,7 +576,7 @@ async function commitPlan(key){
   saving=true;
   try {
     const res=await call('commitPlan',{action:key,group:plan.group,lead:plan.lead,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
-      teams:key==='start'?plan.packets.map((_,i)=>readTeam(i)):undefined,autoFile:$('autoFile')?.checked});
+      teams:key==='start'?plan.packets.map((_,i)=>readTeam(i)):undefined,autoFile:$('autoFile')?.checked,rememberLead:$('rememberLead')?.checked});
     if($('capture').value===plan.original) {$('capture').value='';$('source').value='Idea';}
     $('modal').close();
     board=res; navigate('today');
@@ -598,8 +639,10 @@ async function showDepartment(id,keys=[]) {
   modal(p.name,`<div class="focus stack"><h2>${esc(data.proposal.reason)}</h2>
     <p>${esc(data.goal||'No owner goal set.')}</p>
     <small>Local project brief · Reports over 14 days old or without a reliable date need confirmation.</small></div>
-    <div class="row wrap">${button('departmentTeam','Delegate to a team…','primary grow')+button('projectTeam','Project routing…','quiet',id)}</div>
+    <div class="row wrap">${button('departmentTeam','Delegate to a team…','primary grow')+button('fileChange','Propose a file change…','quiet',id)+button('projectTeam','Project routing…','quiet',id)}</div>
     <div class="copy box">${esc(data.summary||'No project report yet. Select a project guide or set a goal to give the next agent direction.')}</div>
+    ${data.leadNote?`<div class="box stack"><b>Remembered lead result · ${esc(data.leadNote.date)}</b><div class="copy">${esc(data.leadNote.text)}</div>
+      <small>Included in future worker briefs in this project.</small><div class="row wrap">${button('jump','View source','quiet small',data.leadNote.id)+button('forgetLead','Remove from briefs','quiet small',data.leadNote.id)}</div></div>`:''}
     <div class="row wrap">${data.target&&board.cards.some(c=>c.id===data.target)?button('jump','View task','quiet',data.target):''}
       ${button('briefScope','Decisions','accent small',id)}${button('recent','Changes','accent small',id)}${button('pins','Memory','accent small',id)}</div>
     ${data.canRequest&&!data.request?'<small>OMP requests are off. Enable manual OMP in Task routing to use the floor.</small>':''}
@@ -650,6 +693,39 @@ async function previewAdvice(){
     <div class="row wrap actions">${button('editQuestion','Back','quiet')}${reason?button('settings','Agents & limits','quiet grow'):button('advise','Get recommendation','primary grow')}</div>`);
 }
 
+let fileRequest;
+function fileForm(){
+  const p=project(fileRequest.project);
+  modal('Propose a file change',`<div class="focus stack"><b>${esc(p.name)}</b>
+    <p>Choose one committed text file. Daily can put the reviewed replacement on a new local branch. Your checkout stays in place.</p></div>
+    <label>What should change?<textarea rows="4" maxlength="1200" id="fileTask" placeholder="Describe one focused edit and the expected result.">${esc(fileRequest.text)}</textarea></label>
+    ${fileRequest.from?'<small>Includes up to 1,600 characters of the reviewed result from this project.</small>':''}
+    <div class="row between wrap"><b class="copy">${esc(fileRequest.file||'No file chosen')}</b>${button('pickChange','Choose file…','quiet')}</div>
+    <small>Use a tracked source or documentation file up to 12 KiB. Hidden files, executables, links and uncommitted edits are excluded.</small>
+    <div class="row wrap actions">${button('dismiss','Cancel','quiet')+button('previewChange','Preview brief','primary grow')}</div>`);
+}
+function fileReview(packet,route,resume){
+  prepared=packet;
+  const ready=runnerChoices().filter(signed);
+  const left=board.limit-board.used-board.reserved,minimum=packet.reviewDraft?1:2;
+  const reason=ready.length<2?'Two signed-in accounts are required.':left<minimum?'You need '+minimum+' available starts.':'';
+  if(route.author&&ready.some(a=>a.key===route.author))route.writer=route.author;
+  if(!route.writer&&ready.length)route.writer=ready[0].key;
+  if(!route.reviewer||route.writer===route.reviewer||route.author===route.reviewer)
+    route.reviewer=ready.find(a=>a.key!==route.writer&&a.key!==route.author)?.key;
+  modal('Review file change',`<div class="focus stack"><b>${esc(packet.document.file)}</b>
+    <p>${esc(packet.project)} · ${esc(packet.document.base.slice(0,10))} · One literal replacement</p></div>
+    <div class="copy">${esc(human({...packet,document:null}))}</div>
+    <details class="assignment" open><summary>Selected file · ${packet.document.text.length.toLocaleString()} characters</summary><pre class="sourcePreview">${esc(packet.document.text)}</pre></details>
+    <p>The writer and reviewer receive this file and brief. Check for private data before starting. No shell or project access is granted.</p>
+    ${reason?'<p class="box warn">'+esc(reason)+'</p>':teamFields(route,0,ready)}
+    <label class="fileOption"><input type="checkbox" id="stageOnPass"><span>Create the local branch after a passing review
+    <small>Off by default. If enabled, Daily creates a commit only when the file, project scope and independent review still match. Nothing is pushed or deployed.</small></span></label>
+    <small>${minimum} starts minimum · ${left} available. A revision uses two more. Each failed attempt counts.</small>
+    <div class="row wrap actions">${resume?button('dismiss','Cancel','quiet'):button('fileBack','Edit brief','quiet')}
+      ${reason?button('settings','Agents & limits','primary grow'):button('startChange',board.paused?'Queue change':packet.reviewDraft?'Review saved draft':'Start change','primary grow',resume||'')}</div>`);
+  if(!reason)bindTeam(0,ready,true,route.author);
+}
 async function action(op,key) {
   const c=card(),id=c?.id;
   const change=async (verb,fields={})=>{
@@ -660,11 +736,59 @@ async function action(op,key) {
   const copy=async text=>{ if(!await call('copy',{text})) throw Error('Clipboard unavailable.'); toast('Copied to clipboard'); };
   switch(op) {
     case 'navigator':return showNavigator();
+    case 'saveLeadNote':
+      return modal('Remember lead result',`<p>Use this excerpt in new briefs for ${esc(project(c.project).name)}. This replaces the previous lead note. You can remove it in Brief &amp; delegate.</p>
+        <div class="copy box">${esc(c.draft.length>600?c.draft.slice(0,588)+'… [excerpt]':c.draft)}</div>
+        <div class="row wrap">${button('dismiss','Cancel','quiet')+button('rememberLead','Remember excerpt','primary grow',c.mission)}</div>`);
+    case 'rememberLead':
+      await change('rememberLead',{mission:key});return toast('Lead result saved to project memory');
+    case 'forgetLead':{
+      const source=board.cards.find(item=>item.id===key);
+      if(!source)throw Error('Reopen the project brief.');
+      draw(await call('forgetLead',{id:key,project:source.project}));
+      return showDepartment(source.project);
+    }
     case 'priorities':{
       const {items,eligible,available}=await call('priorities',{project:key||undefined});
       if(!items.length)return toast('No idle project with a goal or report. Check existing tasks or set a goal.');
       return beginPlan(items,false,items.length+' of '+eligible+' idle projects selected. '+available+' starts available. '+(available<2?'Save a plan for later. ':'Each review needs at least two starts. '));
     }
+    case 'fileChange':case 'editFromResult':
+      fileRequest={project:key||c.project,text:'',file:'',from:op==='editFromResult'?c.id:undefined};
+      return fileForm();
+    case 'fileBack':return fileForm();
+    case 'pickChange':{
+      fileRequest.text=$('fileTask').value;
+      const file=await call('chooseChange',{project:fileRequest.project});
+      if(file){fileRequest.file=file;fileForm();}
+      return;
+    }
+    case 'previewChange':{
+      fileRequest.text=$('fileTask').value.trim();
+      if(!fileRequest.file)throw Error('Choose a tracked file.');
+      const {packet,route}=await call('previewChange',fileRequest);
+      return fileReview(packet,route);
+    }
+    case 'startChange':{
+      if(saving)return;
+      saving=true;
+      try{
+        const options={...readTeam(0),preview:JSON.stringify(prepared),stageOnPass:$('stageOnPass').checked};
+        const res=key?await call('run',{id:key,...options}):await call('startChange',{...fileRequest,...options});
+        fileRequest=null;prepared=null;
+        $('modal').close();board=res;navigate('today');inspect(res.selected);
+      }finally{saving=false;}
+      return;
+    }
+    case 'confirmBranch':
+      return modal('Create local branch',`${fileDiff(c)}
+        <p>Daily will create a new local commit on a spin/review branch in ${esc(project(c.project).name)}. It will leave your working tree, current branch and staged edits alone.</p>
+        <small>No push, deployment or project script will run.</small>
+        <div class="row wrap">${button('dismiss','Cancel','quiet')+button('deliverChange','Create local branch','primary grow',c.mission)}</div>`);
+    case 'deliverChange':
+      await change('deliverChange',{mission:key});return toast('Reviewed branch created locally');
+    case 'copyBranch':return copy(c.delivery.branch);
+    case 'openChangeProject':return launch('Cursor',project(c.project));
     case 'department':return showDepartment(key);
     case 'selectSource':{
       const {id,keys}=department;
@@ -756,8 +880,17 @@ async function action(op,key) {
       const text=$('capture').value.trim();
       const scope=project($('target').value);
       if (!text) return scope?briefing('overview',[scope.id]):showNavigator();
-      const answer=await call('ask',{text,project:$('target').value});
-      if(text!==$('capture').value.trim()) return;
+      const target=$('target').value;
+      const answer=await call('ask',{text,project:target});
+      if(text!==$('capture').value.trim()||target!==$('target').value)return;
+      if(answer.mode==='desktop'){
+        const p=project(answer.project);
+        if(!p)throw Error('Reconnect the project folder.');
+        if(answer.app==='Finder')await call('reveal',{project:p.id});
+        else if(!await launch('Cursor',p))return;
+        if(text===$('capture').value.trim()){$('capture').value='';hint();}
+        return toast('Opened '+p.name+' in '+answer.app);
+      }
       if(answer.info==='navigator') return showNavigator();
       if(answer.info==='priorities')return action('priorities',answer.focus[0]);
       if(['overview','attention'].includes(answer.info)&&answer.focus.length===1)return showDepartment(answer.focus[0]);
@@ -918,6 +1051,7 @@ async function action(op,key) {
     case 'handoff':case 'prepare': {
       const {packet,route}=await call('brief',{id});
       if (card()?.id!==id) return;
+      if(c.change)return fileReview(packet,route,c.id);
       prepared=packet;
       const ready=runnerChoices().filter(a=>!(c.subtasks||c.leadId)||signed(a));
       if(op==='handoff'||route.manual){

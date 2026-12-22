@@ -54,7 +54,7 @@ async function inspect(read) {
   if([info,status].some(s=>s.onDemandUsageEnabled===true||s.additionalUsageEnabled===true||s.usageBasedPricingEnabled===true))
     return pending('Turn off additional usage in Grok Build before routing');
   if(!model)return {...pending('Cursor Pro · '+catalogHint(catalog)),pro:true};
-  if(['--mode','ask','--sandbox','--print','--output-format','--model','--workspace'].some(f=>!help.includes(f)))
+  if(['--mode','ask','--sandbox','--print','--output-format','--model','--workspace','--trust'].some(f=>!help.includes(f)))
     return pending('Update cursor-agent for read-only text tasks');
   return {ready:true,linked:true,model,detail:'Cursor Pro · '+model+' · account login'};
 }
@@ -64,15 +64,21 @@ function invocation(model,home=os.homedir()) {
   // Cursor's user hooks and MCP servers can receive prompts outside the CLI.
   for(const f of ['hooks.json','mcp.json'])
     if(fs.existsSync(path.join(home,'.cursor',f)))throw Error('Cursor hooks or MCP settings found. Use a manual handoff.');
-  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'spin-ask-'));
+  // Cursor refuses headless requests in a new, untrusted directory. Only
+  // trust a fresh private directory that this function creates. Never accept
+  // an owner-supplied path here or grant tool approval with --force.
+  const cwd=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'spin-ask-'));
   const cleanup=()=>fs.rmSync(cwd,{recursive:true,force:true});
   try {
+    const st=fs.lstatSync(cwd);
+    if(!st.isDirectory()||st.uid!==process.getuid()||(st.mode&0o077)||fs.realpathSync(cwd)!==cwd||fs.readdirSync(cwd).length)
+      throw Error('Could not establish a private workspace for Cursor.');
     fs.mkdirSync(path.join(cwd,'.cursor'),{mode:0o700});
     fs.writeFileSync(path.join(cwd,'.cursor','cli.json'),JSON.stringify({
       permissions:{allow:[],deny:['Read(**)','Write(**)','Shell(**)','WebFetch(**)']}
     }),{mode:0o600,flag:'wx'});
     return {cwd,args:['--print','--mode','ask','--sandbox','enabled','--output-format','json',
-      '--model',model,'--workspace',cwd],cleanup};
+      '--model',model,'--workspace',cwd,'--trust'],cleanup};
   } catch(e){cleanup();throw e;}
 }
 function answer(raw,model,runnerError) {

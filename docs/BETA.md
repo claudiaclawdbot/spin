@@ -38,6 +38,16 @@ Try “Catch me up on Studio” with your project name, then press **⌘ J**. Yo
 
 **Request status…** is available on idle, unpaused OMP floors that allow a read-only worker. Confirming enqueues one fixed request on the installed SPIN queue and counts one Daily attempt. The floor needs its own running controller. Its provider, retries, permissions and possible API charges apply independently. Read-only describes the worker's assignment. The controller can update its records. Closing Daily leaves queued floor work in place. A completed job needs a matching outcome and receipt before Navigator displays its report. Check the original floor if evidence is missing.
 
+For a local shortcut, type “Open Studio in Cursor”, “Open Studio in Grok Build” or “Show Studio in Finder” in Today and choose **Ask Navigator**. Use the exact connected project name. The first two open its folder in Cursor. The last reveals the folder in Finder. These commands send no prompt and use no starts.
+
+### Review a file change
+
+1. In **Navigator → Brief & delegate**, choose **Propose a file change…**. From a reviewed result, **Propose a file change from this result…** also includes up to 1,600 characters from that result. Describe one focused change.
+2. Select one tracked source or documentation file in a standard local Git checkout. The current file and its staged version must match HEAD. The limit is 12 KiB of UTF-8 with LF line endings. Hidden paths, executables, links and some sensitive names are excluded. Check the full preview for private information. Pattern checks can miss secrets.
+3. Choose two different signed-in accounts. A third account can take over once on a usage limit if you select it. The selected providers receive the file text, brief and relevant draft or feedback. Daily retains the input and review locally. The writer proposes one literal replacement. The reviewer checks the proposal against the original and the request.
+4. Review the removed and added text and choose **Create local branch…**, or opt into branch creation on a passing review before starting. By default the result waits for you. Check the branch name and commit on the completed card. Daily does not switch branches, change staged work, push, merge or deploy.
+5. A missing receipt, ambiguous match or changed checkout blocks delivery. Inspect the reason before retrying. For a stale file, close the old proposal and prepare a new one. Review the code and run the relevant project checks before merging. A model review cannot establish that the project builds.
+
 ### Plan work across projects
 
 In **Today**, enter “For Studio, write a launch note and for Northwind, draft an email.” Replace the examples with the names of folders you connected. Press **⌘ J** or choose **Ask Navigator**.
@@ -78,11 +88,13 @@ Daily checks again when you return. If setup is still in progress, choose **Agen
 4. Passing specialist reports are filed after the receipts and current brief match. The lead gets the project objective, its previewed notes and at most 160 characters of each assignment plus 800 characters of its answer. Navigator keeps specialist answers out of project summaries. The final draft goes to **Needs you** unless you chose automatic filing.
 5. Use **Plan report** to inspect a blocker. Fix or rerun the affected specialist and mark a verified result complete before choosing **Review lead brief**. Changed context or missing evidence stops automatic delivery. **Stop team** cancels outstanding specialist work. Restarting the app never restarts an interrupted team.
 
+To give the next team a starting point, enable automatic filing and **Remember the filed lead result** on the team preview. Alternatively, mark a reviewed lead result complete and choose **Use lead result in future briefs…**. New worker briefs in this project include up to 600 characters from one verified lead result. A new selection replaces the prior note. **Brief & delegate** shows the excerpt and its source. **Remove from briefs** leaves the original report and previous task snapshots intact.
+
 ### Task routing
 
 Under **Agents & limits → Task routing**, choose a preferred account for each kind of work. Local rules suggest Codex for engineering and planning and Claude Code for writing. By default the second account reviews. A single available account can fill both roles. Grok text runs require a linked CLI and an explicit preference or selection. Choose an optional advisor for management questions. The advisor cannot start tasks and its quota failures never transfer an organization summary to another provider.
 
-Try “Fix the Studio API bug and for Alpha draft a welcome email” with your folder names. Preview briefs to see each proposed team. The first task asks for a plan based on the brief. Daily workers cannot edit your repository. For an interactive desktop request, save the task and use **Hand off…**. You control which data to paste and when to return the result.
+Try “Fix the Studio API bug and for Alpha draft a welcome email” with your folder names. Preview briefs to see each proposed team. The first task asks for a plan based on the brief. Ordinary tasks return text. Use **Propose a file change…** to prepare a local Git branch. For an interactive desktop request, save the task and use **Hand off…**. You control which data to paste and when to return the result.
 
 The default profile uses signed-in accounts. **Allow manual OMP selection & floor reports** makes OMP available for explicit use. Its provider settings may involve API charges. Daily never chooses it as a backup. The original SPIN app’s project agents and supervisor keep their own settings and controls.
 
@@ -102,7 +114,7 @@ Choose **On a usage limit** separately for each task. The default saves progress
 
 Daily places a provider on hold when a call reports a usage limit. Unaffected work continues. A changed brief, missing evidence, insufficient starts or a second limit stops the affected assignment. Check the provider usage page, then choose **Allow again after reset**. Clearing the hold does not launch work. Open **Plan report → Review remaining tasks…** to resume. Daily never purchases credits. Provider overages and automatic top-ups are controlled by your account settings.
 
-If the writer finished and the reviewer hit a limit, Daily checks the draft, writer receipt and original brief before offering a review-only retry. The previous failed check stays in the history. Changed project notes or instructions require a new draft. A revision may still need the selected writer and reviewer. A missing or inconsistent receipt stops the retry.
+If the writer finished and the reviewer hit a limit or was interrupted, Daily checks the draft, writer receipt and original brief before offering a review-only retry. The previous failed check stays in the history. Changed project notes or instructions require a new draft. A revision may still need the selected writer and reviewer. A missing or inconsistent receipt stops the retry.
 
 ### Resources and trust
 
@@ -110,7 +122,7 @@ Daily loads project names from the registry without visiting each project direct
 
 Capturing, searching and preparing a handoff do not start a model. A normal review takes two to four CLI starts. A failed call followed by a permitted switch can add one. The default limit is eight per local calendar day, including failed starts. Zero disables new model runs. The counter cannot measure tokens, provider retries, dollar charges or subscription balances. OMP can use its configured routing. Verify the model, accounts and billing before use. Daily never silently retries a failed command with a different CLI.
 
-Only one worker runs at once. Pause stops the next step. Stop cancels the selected task. Each step times out after five minutes. Closing the window stops the coordinator. Interrupted or queued work becomes blocked on the next launch and requires an explicit restart. Internal draft sessions use a separate working directory. OMP and Claude disable tools. The Claude draft sessions also exclude user hooks, skills and browser tools. Codex uses its read-only sandbox. The CLIs run as the current user. Do not rely on prompts or project scoping for OS isolation. Provider configuration and account access stay with the local CLIs.
+Only one worker runs at once. Pause stops the next step. Stop cancels the selected task. Each step times out after five minutes. Closing the window stops the coordinator. Interrupted or queued work becomes blocked on the next launch and requires an explicit restart. Internal draft sessions use a separate working directory. For Grok Build, Daily grants workspace trust only to an empty private directory it created, uses sandboxed Ask mode with tool restrictions, then removes that directory. Cursor may retain its own history. OMP and Claude disable tools. The Claude draft sessions also exclude user hooks, skills and browser tools. Codex uses its read-only sandbox. The CLIs run as the current user. Do not rely on prompts or project scoping for OS isolation. Provider configuration and account access stay with the local CLIs.
 
 ### Storage and rollback
 

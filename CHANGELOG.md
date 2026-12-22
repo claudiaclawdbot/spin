@@ -2,11 +2,16 @@
 
 The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5) is **4.1.0 Beta 5**. The changes below are available separately in [draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4). No newer Mac installer has been published.
 
-## Unreleased · December 21, 2026
+## Unreleased · December 22, 2026
 
 [Source preview guide](docs/BETA.md) · [Branch](https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory) · [Architecture](docs/ARCHITECTURE.md)
 
 ### SPIN Daily 5.0 Beta 1
+
+- **Build 50014** lets a project team carry one reviewed lead excerpt into later briefs. Use **Brief & delegate** to inspect or remove it. The note stays within that project.
+- Propose one text edit from a project or a completed result. Two separate accounts draft and review it. Daily can commit the verified change to a new local branch while preserving the checkout and staged work.
+- Recover a verified draft after a reviewer interruption. Ask Navigator to open a named project in Cursor or show it in Finder without starting a model.
+- **Build 50013** fixes a Cursor workspace trust error. Grok Build text requests use a fresh, private folder with tools restricted. Daily never grants workspace trust to the project for a text run.
 
 - **Build 50012** distinguishes a missing Cursor subscription from a missing model. Daily recognizes standard effort variants and requests medium effort with Fast off when the client supports those settings.
 

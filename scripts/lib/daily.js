@@ -11,6 +11,7 @@ const workers = require('./daily-workers');
 const navigator = require('./daily-navigator');
 const context = require('./daily-context');
 const routing = require('./daily-routing');
+const changes = require('./daily-changes');
 const {brief} = require('./brief');
 const {jobNeedsAttention} = require('./job-attention');
 const now = () => new Date().toISOString();
@@ -87,6 +88,15 @@ function route(text,all) {
   return hits.length===1 ? hits[0].id : '';
 }
 function analyze(text,all,target) {
+  // Only the owner's complete command may open a registered folder. Hints
+  // use the same parser but the native open is a separate, explicit action.
+  const open=text.match(/^(open|show) ([^\r\n]+) in (Cursor|Grok Build|Finder)[.]?$/i);
+  if(open){
+    const name=open[2].trim().toLowerCase();
+    const found=all.filter(p=>[p.name,p.id].some(v=>v.toLowerCase()===name));
+    if(found.length===1&&(!target||target==='auto'||target===found[0].id))
+      return {mode:'desktop',project:found[0].id,app:/^finder$/i.test(open[3])?'Finder':'Cursor'};
+  }
   const hits=matches(text,all);
   const specific=target && target!=='auto'?all.find(p=>p.id===target):null;
   const focus=hits.length?hits.map(p=>p.id):specific?[specific.id]:[];
@@ -187,9 +197,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     for(const a of state.attempts)if(a.day===today)providerStarts[a.runner]=(providerStarts[a.runner]||0)+1;
     return {projects:all(),runners,providerStarts,routing:policy(),projectTeams:state.projectTeams||{},holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
       navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
-      cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
+      cards:state.cards.map(({packet,previousReturns,prior,change,...c})=>{
         const m=byId.get(c.mission);
-        return {...c,phase:m?.status,round:m?.round,draft:m?.draft,feedback:m?.feedback,reviewRound:reviews.get(c.mission)};
+        const file=change?{file:change.file,base:change.base}:undefined;
+        return {...c,change:file,phase:m?.status,round:m?.round,draft:m?.draft,feedback:m?.feedback,reviewRound:reviews.get(c.mission)};
       })};
   }
   function transaction(fn) {
@@ -252,7 +263,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const reference=[summary,...records.map(d=>[d.name+' · '+d.at.slice(0,10)+(d.stale?' · Historical':'')+
         (d.partial?' · Excerpt':''),d.text].join('\n'))].filter(Boolean).join('\n\n');
     check(reference.length<=6500,'Choose a shorter selection.');
-    return {summary,records,reference,goal:row.goal,proposal:context.recommend(row),target:row.target,
+    return {summary,records,reference,goal:row.goal,leadNote:leadNote(id),proposal:context.recommend(row),target:row.target,
       version:context.hash([id,p.dir,row.stamp,records]),canRequest:p.canRequest,request:p.canRequest&&policy().allowOMP?context.request:undefined,
       requestVersion:context.hash([id,p.dir,row.stamp]),floorPaused:p.floorPaused,running:p.running};
   }
@@ -279,7 +290,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   }
   function outgoing(id) {
     const from=find(id);
-    check(from?.project&&!live(from)&&all().some(p=>p.id===from.project),'Select a result from a connected project.');
+    check(from?.project&&!from.change&&!live(from)&&all().some(p=>p.id===from.project),'Select a result from a connected project.');
     const m=current(from);
     const text=from.result&&from.status==='done'?from.result:m?.status==='accepted'&&!from.result?m.draft:'';
     check(text,'Use a reviewed draft or mark the returned work complete first.');
@@ -309,6 +320,22 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       'Could not confirm the report request. Check the SPIN queue before retrying.');
     return {id};
   }
+  function leadNote(id) {
+    const link=state.leadNotes?.[id];
+    if(!link)return;
+    const card=find(link.id),m=card&&current(card);
+    if(!card?.subtasks||card.project!==id||card.status!=='done'||card.result||m?.status!=='accepted'||
+      m.id!==link.mission||m.accepted_hash!==link.hash||digest(m.draft)!==link.hash||
+      link.root!==digest(projectFor(id)?.dir||''))return;
+    return {id:card.id,date:link.date,text:m.draft.length>600?m.draft.slice(0,588)+'… [excerpt]':m.draft};
+  }
+  function rememberLead(c) {
+    const m=current(c);
+    check(c.subtasks&&c.status==='done'&&projectFor(c.project)&&m&&
+      canFile({...c,autoFile:true},m,job(m)),'The lead result or project context changed. Keep the existing project memory.');
+    (state.leadNotes||={})[c.project]={id:c.id,date:day(),root:digest(projectFor(c.project).dir),mission:m.id,hash:m.accepted_hash};
+    log(c,'Saved a reviewed lead excerpt for future project briefs');
+  }
   function packet(c) {
     const p=all().find(x=>x.id===c.project);
     const memory=c.project ? state.cards.filter(x=>x.id!==c.id && x.project===c.project && x.pin && x.status!=='done')
@@ -316,24 +343,53 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const brief={project:p?.name || 'Inbox', objective:c.text, acceptance:c.success, source:c.source,
       goal:p && state.directions?.[p.id] || undefined,
       notes:memory, reference:c.reference || (c.subtasks?reports(c):undefined), lastReturn:(c.result||(current(c)?.status==='accepted' && current(c).draft)||c.prior||undefined)?.slice(0,4096)};
-    const m=c.limitRunner && c.status==='blocked' && current(c);
-    if (m?.draft && job(m)?.role==='qa' && digest(JSON.stringify(brief))===m.briefHash) {
+    const note=c.project&&leadNote(c.project);
+    if(note&&note.id!==c.id&&note.text!==brief.lastReturn)brief.leadNote={date:note.date,text:note.text};
+    if(c.change)brief.document={file:c.change.file,base:c.change.base,text:c.change.text};
+    // Recover a verified writer result after any interrupted review. A
+    // completed REVISE is a real verdict and cannot use this shortcut.
+    const m=c.status==='blocked' && current(c);
+    if (m?.draft && m.status==='blocked' && job(m)?.role==='qa' && job(m).status==='blocked' && !job(m).submission && digest(JSON.stringify(brief))===m.briefHash) {
       const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery' && j.status==='completed');
       check(writer?.status==='completed' && /^mission-[a-f0-9-]+$/.test(writer.id),'Missing writer evidence.');
       const receipt=load(path.join(home,'org','jobs',writer.id+'.outcome.json'),null);
       const hash=digest(m.draft);
-      check(receipt?.id===writer.id && receipt.verdict==='draft' && receipt.draft_hash===hash &&
+      check(receipt?.id===writer.id && receipt.runner===writer.runner && receipt.verdict==='draft' && receipt.draft_hash===hash &&
         receipt.output_hash===hash && writer.submission?.hash===hash && job(m).draft_hash===hash,
         'Draft evidence changed. Reopen the task to request a new draft.');
       brief.reviewDraft=m.draft;
     }
     return brief;
   }
+  const projectFor=id=>all().find(p=>p.id===id);
+  function proposedChange(r) {
+    const text=value(r.text,1200),project=r.project;
+    check(projectFor(project),'Choose a connected project.');
+    check(matches(text,all()).every(p=>p.id===project),'Keep this edit within one project.');
+    check(routing.kind(text)!=='desktop','Use the separate computer-use handoff.');
+    const change=changes.snapshot(projectFor(project),r.file);
+    const c={project,text,source:'File change',change,
+      success:'A single precise replacement matches the original file exactly once and satisfies the request. No unrelated edits.'};
+    if(r.from){
+      const {from,text:result}=outgoing(r.from);
+      check(!from.change&&from.project===project,'Choose a reviewed result in this project.');
+      c.parent=from.id;
+      c.prior=result.slice(0,1600);
+    }
+    return c;
+  }
   function queue(c,r) {
     check(c.status!=='done','Reopen this item first.');
     check(!active?.advisor,'Wait for the current recommendation.');
     const team=routing.validate(r,runners,policy(c.project),state.holds);
     if(c.subtasks||c.leadId)check(![team.writer,team.reviewer].includes('omp'),'Project teams use signed-in accounts only.');
+    if(c.change){
+      check(!c.delivery&&current(c)?.status!=='accepted','This edit has already been reviewed.');
+      check(routing.accounts.includes(team.writer)&&routing.accounts.includes(team.reviewer)&&
+        team.writer!==team.reviewer&&team.fallback!=='pair','Choose two different subscription accounts. A backup must be a third account.');
+      changes.verify(projectFor(c.project),c.change);
+      c.stageOnPass=r.stageOnPass===true;
+    }
     c.grokModel=modelFor('grok');
     check(routing.kind(c.text)!=='desktop','Use an explicit Grok Build handoff for computer use.');
     c.fallback=team.fallback;
@@ -344,11 +400,14 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const next=packet(c);
     check(JSON.stringify(next)===r.preview,'Context changed. Review the updated brief first.');
     // Limited to this explicitly started internal draft cycle.
-    c.autoFile=!!c.leadId||r.autoFile===true;
+    c.autoFile=!c.change&&(!!c.leadId||r.autoFile===true);
     if(c.subtasks)c.reference=next.reference;
     delete c.filed;
     if (next.reviewDraft) {
       const m=current(c);
+      const writer=state.jobs.find(j=>j.mission_id===m.id&&j.round===m.round&&j.role==='delivery'&&j.status==='completed');
+      if(c.change)check(![team.reviewer,team.fallback].includes(writer?.runner),'The saved draft’s author cannot review it or be its backup reviewer.');
+      if(writer?.runner!==r.writer)c.switched=true;
       missions.retryReview(state,lanes,m.id,now());
       delete next.reviewDraft;
       delete c.limitRunner;
@@ -410,7 +469,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       }
       if (item.parent) {
         const last=prior && (prior.result||current(prior)?.draft);
-        check(prior && !live(prior) && last && prior.project===project,'Follow up in the original project.');
+        check(prior && !prior.change && !live(prior) && last && prior.project===project,'Follow up in the original project.');
         extra={parent:prior.id,prior:last.slice(0,4096)};
       }
       if(lead){
@@ -442,9 +501,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     check(state.limit-used()-reserved()>=minimum,'Not enough starts remaining. Save the plan or reduce the task count.');
   }
   function canFile(c,m,review,approved=false) {
-    if(!c.autoFile||c.pin||c.result||m.status!=='accepted'||review.submission?.verdict!=='pass') return false;
+    if(!(c.autoFile||c.change)||c.pin||c.result||m?.status!=='accepted'||review?.submission?.verdict!=='pass') return false;
     const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery' && j.status==='completed');
-    if(!approved&&c.switched&&writer?.runner===review.runner)return false;
+    if(!writer||!approved&&(c.switched||c.change)&&writer.runner===review.runner)return false;
+    if(c.change&&![writer,review].every(j=>routing.accounts.includes(j.runner)))return false;
     const hash=digest(m.draft);
     // Rebuild the original context without substituting the new result.
     const fresh=packet({...c,mission:undefined,prior:c.packet.lastReturn});
@@ -452,9 +512,17 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     return [writer,review].every(j=>{
       if(j?.status!=='completed'||j.submission?.hash!==hash||!/^mission-[a-f0-9-]+$/.test(j.id)) return false;
       const receipt=load(path.join(home,'org','jobs',j.id+'.outcome.json'),null);
-      return receipt?.id===j.id && receipt.draft_hash===hash && receipt.verdict===j.submission.verdict
+      return receipt?.id===j.id && receipt.runner===j.runner && receipt.draft_hash===hash && receipt.verdict===j.submission.verdict
         && receipt.output_hash===digest(j.submission.text);
     });
+  }
+  function deliverChange(c) {
+    const m=current(c);
+    check(c.change&&!c.delivery&&c.status==='review'&&m?.status==='accepted','Choose a passing edit that has not already shipped.');
+    check(canFile(c,m,job(m)),'The project, independent review or evidence changed. Prepare a new edit.');
+    c.delivery=changes.publishLocal(projectFor(c.project),c.change,m.draft,c.id,job(m).completed_at);
+    c.status='done'; c.reason='';
+    log(c,'Local branch created · '+c.delivery.branch+' · '+c.delivery.commit.slice(0,10));
   }
   // A project lead runs once, after all specialist receipts verify. Never
   // inherit a sibling transcript, arbitrary manual return or new project pin.
@@ -503,7 +571,11 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   function command(r) {
     if(r.op==='priorities')return priorities(r.project);
     if (r.op==='requestReport') return requestReport(r);
-    if (['advicePreview','previewPlan','commitPlan'].includes(r.op)) registered=projects(org);
+    if (['advicePreview','previewPlan','commitPlan','previewChange','startChange','deliverChange'].includes(r.op)) registered=projects(org);
+    if(r.op==='previewChange'){
+      const c=proposedChange(r),brief=packet(c);
+      return {packet:brief,route:recommend({...brief,objective:'Code change '+brief.objective},c.project)};
+    }
     if (r.op==='navigator') return {...snapshot(),advice:state.advice,thinking:!!active?.advisor};
     if (r.op==='advicePreview') return navigator.preview(snapshot(),r.question,r.project,r.includeReports);
     if (r.op==='department') { registered=projects(org); return department(r.project,r.keys); }
@@ -540,7 +612,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       const c=find(r.id);
       check(c,'Unknown item');
       const brief=packet(c);
-      return {packet:brief,route:recommend(brief,c.project,!!c.subtasks),path:all().find(p=>p.id===c.project)?.dir};
+      if(c.change)changes.verify(projectFor(c.project),c.change);
+      const route=recommend(c.change?{...brief,objective:'Code change '+brief.objective}:brief,c.project,!!c.subtasks);
+      if(c.change&&brief.reviewDraft)route.author=state.jobs.find(j=>j.mission_id===c.mission&&j.round===current(c).round&&j.role==='delivery'&&j.status==='completed')?.runner;
+      return {packet:brief,route,path:all().find(p=>p.id===c.project)?.dir};
     }
     if (r.op==='context' || r.op==='floor') {
       const id=r.op==='floor'?r.project:find(r.id)?.project;
@@ -549,6 +624,11 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       return JSON.parse(brief(org,p.source));
     }
     const id=transaction(()=>{
+      if (r.op==='forgetLead') {
+        check(leadNote(r.project)?.id===r.id&&r.id,'Project memory changed. Reopen the project brief.');
+        delete state.leadNotes[r.project];
+        return;
+      }
       if (r.op==='routing') {
         check(!active&&!state.cards.some(live),'Wait for the queue to finish before changing routing.');
         if(r.project){
@@ -598,6 +678,16 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         if (existing) return existing.id;
         return capture(text,project,value(r.source||'Idea',80)).id;
       }
+      if(r.op==='startChange'){
+        const proposed=proposedChange(r);
+        check(!state.cards.some(c=>c.project===r.project&&c.change?.file===r.file&&c.status!=='done'),
+          'There is already an open change for this file. Finish or close it first.');
+        checkBudget([packet(proposed)]);
+        const {text,project,source,...extra}=proposed;
+        const card=capture(text,project,source,extra);
+        queue(card,r);
+        return card.id;
+      }
       if (r.op==='commitPlan') {
         check(!r.lead||(!r.group&&r.action==='start'),'Start a project team from its preview.');
         const assignment=(i,n,packet)=>{
@@ -633,7 +723,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           check(routing.kind(row.text)!=='desktop','Use an explicit Grok Build handoff for computer use.');
           lead=capture(row.text,row.project,row.source,{...chosen,group,position:rows.length,subtasks:[],
             status:'waiting',destination:'specialist reports',baseHash:digest(team.preview),autoFile:team.autoFile===true,
-            grokModel:modelFor('grok')});
+            rememberLead:team.autoFile===true&&r.rememberLead===true,grokModel:modelFor('grok')});
           log(lead,'Waiting for reviewed specialist reports');
         }
         const ids=rows.filter(i=>!i.isLead).map((i,n)=>{
@@ -655,9 +745,20 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         block(c,'Stopped by owner'); return c.id;
       }
       check(!live(c)&&!pending(c),'Stop the run before editing.');
+      if(c.change){
+        check(!c.delivery,'The branch has already been created.');
+        check(['close','run','deliverChange'].includes(r.op),'Start a fresh file change to edit its scope.');
+        if(r.op==='deliverChange'){
+          check(r.mission===c.mission,'The edit changed. Preview it again.');
+          deliverChange(c);return c.id;
+        }
+      }
       if(c.subtasks&&!c.mission)check(['run','close'].includes(r.op),'Complete the specialist reports first.');
       if(c.leadId&&pending(find(c.leadId)))throw Error('Wait for the project lead or stop the team before editing.');
       switch (r.op) {
+        case 'rememberLead':
+          check(c.mission===r.mission,'Reopen the current lead result.');
+          rememberLead(c);break;
         case 'update':
           if (r.project!==undefined && r.project!==c.project) {
             check(!r.project || all().some(p=>p.id===r.project),'Unknown project');
@@ -739,6 +840,12 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           return;
         }
         if (used()>=state.limit) { block(c,'Daily limit reached before '+j.role+'.'); return; }
+        if(c.change){
+          registered=projects(org);
+          changes.verify(projectFor(c.project),c.change);
+          check(m.briefHash===digest(JSON.stringify(packet({...c,mission:undefined,prior:c.packet.lastReturn}))),
+            'The edit scope changed. Preview it again.');
+        }
         j.runner=j.role==='delivery'?c.writer:c.reviewer;
         if(j.runner==='grok')j.model=c.grokModel;
         j.status='running'; j.started_at=now(); c.status='running';
@@ -754,6 +861,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         const c=find(id), m=current(c), j=job(m);
         check(c.status==='running' && j.id===request.job,'Stale assignment');
         const [verdict,text]=workers.answer(j.role,output);
+        if(c.change&&verdict==='draft')changes.edit(c.change,text);
         missions.submit(state,{OMP_JOB_ID:j.id,OMP_PROJECT_ID:j.project_id},verdict,text);
         j.completed_at=now();
         j.terminal_outcome='org/jobs/'+j.id+'.outcome.json';
@@ -766,14 +874,30 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         log(c,j.runner+' · '+verdict);
         if (m.status==='accepted') {
           c.status='review'; c.reason='';
-          if(canFile(c,m,j)){
+          if(!c.change&&canFile(c,m,j)){
             c.status='done'; c.filed=true;
             log(c,'Navigator filed the reviewed draft');
+            if(c.subtasks&&c.rememberLead)rememberLead(c);
           }
         }
         else if (m.status==='blocked') block(c,m.reason);
         else c.status='queued';
       });
+      // Persist the reviewed edit before touching Git. A separate, create-only
+      // ref transaction is safe to recover after an app interruption.
+      const c=find(id);
+      if(c.change&&c.stageOnPass&&c.status==='review'&&!state.paused){
+        try{
+          registered=projects(org);
+          transaction(()=>deliverChange(find(id)));
+        }catch(e){
+          transaction(()=>{
+            const card=find(id);
+            card.reason='Reviewed, branch pending. '+e.message;
+            log(card,card.reason);
+          });
+        }
+      }
     } catch (e) {
       if (!stopped && !controller.signal.aborted) {
         try { transaction(()=>{

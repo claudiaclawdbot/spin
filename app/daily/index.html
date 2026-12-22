@@ -136,6 +136,11 @@ dialog .item small{display:block;margin-top:3px}
 #detail .panelHead{position:sticky;top:0;padding:15px 0 12px;background:white;border-bottom:1px solid var(--line);z-index:1}
 #detail textarea{font-size:13px}
 .box{background:var(--paper);padding:13px;border:1px solid var(--line);border-radius:11px;overflow-wrap:anywhere}
+.patch{border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}
+.patch pre,.sourcePreview{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2;font:12px/1.55 ui-monospace,monospace;max-height:250px;overflow:auto;padding:12px 14px}
+.patch pre:first-child{background:#ffeff1;color:#8b1929}
+.patch pre:last-child{background:#e3f8ef;color:#035e43}
+.sourcePreview{background:var(--paper);border-radius:10px;margin-top:8px}
 .box.danger{background:#ffeaed;border-color:#ffd1d7}
 .copy{white-space:pre-wrap;overflow-wrap:anywhere;max-height:290px;overflow:auto;font-size:13px}
 #detail .result{max-height:40vh;line-height:1.58;font-size:14px}

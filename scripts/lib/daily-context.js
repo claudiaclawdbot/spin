@@ -58,6 +58,10 @@ function recentResult(cards,missions,project) {
   for(const c of cards) {
     if(c.project!==project||c.status!=='done'||c.pin||last&&last.at>=c.updated)continue;
     const m=missions.get(c.mission);
+    if(c.change){
+      if(c.delivery)last={id:c.id,at:c.updated,text:clean(c.delivery.file+' · '+c.delivery.branch+' · '+c.delivery.commit.slice(0,10),220),kind:'Local branch'};
+      continue;
+    }
     const text=c.result||(m?.status==='accepted'&&m.draft);
     if(text)last={id:c.id,at:c.updated,text:clean(text,220),kind:c.result?'Saved result':'Reviewed draft'};
   }

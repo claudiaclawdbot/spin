@@ -155,6 +155,26 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             reply()
         case "folder": reply(false,error:"Choose a folder through the native picker.")
+        case "chooseChange":
+            guard !smoke, let key=msg["project"] as? String, let path=projects[key] else {
+                return reply(false,error:"Select a connected project.")
+            }
+            let folder=URL(fileURLWithPath:path,isDirectory:true)
+            let panel=NSOpenPanel()
+            panel.directoryURL=folder
+            panel.canChooseDirectories=false
+            panel.canChooseFiles=true
+            panel.allowsMultipleSelection=false
+            panel.resolvesAliases=false
+            panel.prompt="Choose file"
+            panel.message="Choose a clean, tracked source or documentation file in this project, up to 12 KiB. You will preview the content before sending it."
+            panel.beginSheetModal(for:window) { response in
+                guard response == .OK, let url=panel.url else {return reply(false)}
+                guard url.path.hasPrefix(path+"/"),url.resolvingSymlinksInPath().path==url.path else {
+                    return reply(false,error:"Choose a file inside this project without symbolic links.")
+                }
+                reply(String(url.path.dropFirst(path.count+1)))
+            }
         case "choose","import","reconnect":
             let picker = NSOpenPanel()
             picker.canChooseDirectories = op != "import"
@@ -218,17 +238,23 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             else { return reply(false,error:"Unknown destination.") }
             if NSWorkspace.shared.open(url) { reply() }
             else { reply(false,error:"Unable to open the default browser.") }
-        case "editor","spin":
+        case "editor","spin","reveal":
+            guard !smoke else { return reply(false) }
             let url = URL(fileURLWithPath:op == "spin" ? "/Applications/SPIN.app" : "/Applications/Cursor.app")
             let done: (NSRunningApplication?,Error?)->Void = { _,error in reply(error == nil,error:error?.localizedDescription) }
-            if op == "spin" || msg["project"] == nil { NSWorkspace.shared.openApplication(at:url,configuration:.init(),completionHandler:done) }
+            if op == "spin" || (op == "editor" && msg["project"] == nil) { NSWorkspace.shared.openApplication(at:url,configuration:.init(),completionHandler:done) }
             else if let id=msg["project"] as? String, let dir=projects[id] {
                 let folder=URL(fileURLWithPath:dir,isDirectory:true)
                 guard folder.resolvingSymlinksInPath().path==dir,
                       (try? folder.resourceValues(forKeys:[.isDirectoryKey]))?.isDirectory == true else {
                     return reply(false,error:"Reconnect the original project folder before opening it.")
                 }
-                NSWorkspace.shared.open([folder],withApplicationAt:url,configuration:.init(),completionHandler:done)
+                if op == "reveal" {
+                    NSWorkspace.shared.activateFileViewerSelecting([folder])
+                    reply()
+                } else {
+                    NSWorkspace.shared.open([folder],withApplicationAt:url,configuration:.init(),completionHandler:done)
+                }
             } else { reply(false,error:"Select a connected folder first.") }
         default: send(msg)
         }
