@@ -1,247 +1,376 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SPIN for Mac | AI agent command center</title>
-<meta name="description" content="Coordinate AI coding agents across multiple software projects from one visual Mac workspace, with isolated contexts, model routing, approvals, and verifiable results.">
-<meta property="og:title" content="SPIN for Mac">
-<meta property="og:description" content="A visual command center for coordinating AI coding agents across multiple software projects.">
-<meta property="og:type" content="website">
+<title>SPIN Daily for Mac | One inbox for your AI agents</title>
+<meta name="description" content="Capture ideas from chats, prepare project briefs and review agent work in one local Mac app. Try the SPIN Daily beta or get the original SPIN workspace.">
+<meta name="theme-color" content="#fcfcfa">
+<meta property="og:title" content="SPIN Daily for Mac">
+<meta property="og:description" content="Keep your projects separate and your agent work together. Explore a complete handoff in the SPIN Daily beta.">
 <meta property="og:url" content="https://claudiaclawdbot.github.io/spin/">
-<meta property="og:image" content="https://claudiaclawdbot.github.io/spin/assets/spin-public-beta-demo-poster.png">
-<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website">
 <link rel="canonical" href="https://claudiaclawdbot.github.io/spin/">
-<link rel="icon" type="image/svg+xml" href="assets/spin-icon.svg">
+<link rel="icon" type="image/svg+xml" href="assets/spin-cap.svg">
 <style>
-  :root{
-    --bg:#0b0b0d;--panel:#17171b;--panel2:#111114;--line:#303038;
-    --ink:#f4f4f6;--dim:#b4b4be;--faint:#777782;
-    --violet:#a855f7;--violet-dark:#7c3aed;--cyan:#22d3ee;
-    --green:#34d399;--amber:#fbbf24;
-    --mono:'SFMono-Regular',ui-monospace,'JetBrains Mono',Menlo,Consolas,monospace;
-    --sans:system-ui,-apple-system,'Segoe UI',Inter,Roboto,sans-serif;
-  }
-  *{box-sizing:border-box}
-  html{scroll-behavior:smooth}
-  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased}
-  a{color:var(--cyan);text-decoration:none}
-  a:hover{text-decoration:underline}
-  .wrap{max-width:1040px;margin:0 auto;padding:0 24px}
-  section{padding:58px 0;border-top:1px solid var(--line)}
-  h2{font-size:1.75rem;margin:0 0 8px;letter-spacing:0}
-  h2 .n{color:var(--faint);font-family:var(--mono);font-size:.9rem;margin-right:10px}
-  .lede{color:var(--dim);max-width:68ch;margin:.2rem 0 1.6rem}
-  .hero{text-align:center;padding:20px 24px}
-  .spinner{width:84px;height:84px;margin:0 auto 4px;animation:spin 4.5s cubic-bezier(.5,.1,.5,.9) infinite;transform-origin:center}
-  @keyframes spin{to{transform:rotate(360deg)}}
-  @media(prefers-reduced-motion:reduce){.spinner{animation:none}}
-  .wordmark{font-size:3.5rem;font-weight:800;letter-spacing:0;margin:0;line-height:1;color:var(--ink)}
-  .wordmark .pi{color:var(--cyan);text-shadow:0 0 22px rgba(34,211,238,.34)}
-  .sub{font-family:var(--mono);color:var(--dim);font-size:.78rem;margin:8px 0 0;text-transform:uppercase;letter-spacing:0}
-  .tag{font-size:1.18rem;color:var(--ink);max-width:42ch;margin:12px auto 16px}
-  .tag strong{color:var(--violet)}
-  .cta{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-  .btn{display:inline-flex;align-items:center;min-height:44px;padding:10px 20px;border-radius:8px;font-weight:650;font-size:.95rem;border:1px solid var(--line);transition:background .15s,border-color .15s,transform .15s}
-  .btn:hover{text-decoration:none;transform:translateY(-1px)}
-  .btn.primary{background:var(--violet-dark);color:#fff;border-color:var(--violet-dark)}
-  .btn.primary:hover{background:var(--violet);border-color:var(--violet)}
-  .btn.ghost{background:var(--panel);color:var(--ink)}
-  .btn.ghost:hover{border-color:var(--cyan)}
-  .hero-demo,.demo-shot{max-width:900px;margin:16px auto 0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel2);box-shadow:0 18px 50px rgba(0,0,0,.35)}
-  .hero-demo{max-width:540px}
-  .hero-demo img,.demo-shot img{display:block;width:100%;height:auto}
-  .hero-demo figcaption,.demo-shot figcaption{padding:9px 14px;border-top:1px solid var(--line);color:var(--dim);font-size:.84rem}
-  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
-  .card h3{margin:0 0 6px;font-size:1rem;letter-spacing:0}
-  .card p{margin:0;color:var(--dim);font-size:.92rem}
-  a.card{color:var(--ink)}
-  a.card:hover{border-color:var(--cyan);text-decoration:none}
-  .term{background:var(--panel2);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:14px 0}
-  .term .bar{display:flex;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid var(--line)}
-  .dot{width:11px;height:11px;border-radius:50%}
-  .dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
-  .term .title{margin-left:8px;color:var(--faint);font-family:var(--mono);font-size:.74rem}
-  .term pre{margin:0;padding:17px 18px;font-family:var(--mono);font-size:.84rem;color:var(--ink);overflow-x:auto;line-height:1.7}
-  .term .c{color:var(--green)}.term .p{color:var(--faint)}.term .o{color:var(--dim)}
-  .copy{margin-left:auto;cursor:pointer;border:1px solid var(--line);background:var(--panel);color:var(--dim);font-family:var(--mono);font-size:.7rem;border-radius:6px;padding:4px 9px}
-  .copy:hover{border-color:var(--cyan);color:var(--ink)}
-  .flow{font-family:var(--mono);font-size:.8rem;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:20px;overflow-x:auto}
-  .flow .lane{display:flex;align-items:center;gap:10px;white-space:nowrap;padding:5px 0}
-  .flow .box{border:1px solid var(--violet);color:var(--violet);border-radius:7px;padding:5px 11px;background:#18121f}
-  .flow .arrow{color:var(--faint)}.flow .operator{color:var(--cyan)}.flow .file{color:var(--amber)}
-  table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:10px}
-  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
-  th{color:var(--faint);font-weight:600;font-size:.78rem;text-transform:uppercase;letter-spacing:0}
-  td code{font-family:var(--mono);color:var(--violet);font-size:.86em}.dimcell{color:var(--dim)}
-  .gates{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(215px,1fr))}
-  .gate{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:8px;padding:14px 16px}
-  .gate b{display:block;margin-bottom:2px}.gate span{color:var(--dim);font-size:.86rem}
-  .status{margin-top:16px;padding:14px 16px;border:1px solid #66551e;border-left:3px solid var(--amber);border-radius:8px;background:#19170f;color:var(--dim);font-size:.9rem}
-  footer{border-top:1px solid var(--line);padding:34px 0 52px;text-align:center;color:var(--faint);font-size:.85rem}
-  footer a{color:var(--dim)}
-  @media(max-width:600px){
-    .hero{padding-top:18px}.spinner{width:68px;height:68px;margin-bottom:4px}.wordmark{font-size:3rem}.tag{font-size:1.08rem}
-    section{padding:46px 0}.flow{font-size:.74rem}.btn{width:100%;justify-content:center}
-  }
+:root{--paper:#fcfcfa;--ink:#191a1e;--sub:#5d6066;--orange:#ff721c;--burnt:#b03c00;--line:#dfdfdb;--width:1136px;--gutter:clamp(20px,5vw,78px)}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:28px}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,figure{margin:0}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:.22em}
+a:hover{color:var(--burnt)}
+button{border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #3876eb;outline-offset:5px}
+img,svg{display:block}
+svg{flex-shrink:0}
+.wrap{width:min(var(--width),100% - 2 * var(--gutter));margin:auto}
+.row,.brand,.btn,.link,.tab,.rail p,.task,.taskhead,.meter,summary{display:flex;align-items:center}
+.row{justify-content:space-between;gap:24px}
+.site-nav{min-height:78px;border-bottom:1px solid var(--line)}
+.brand{gap:9px;text-decoration:none;font-size:24px;letter-spacing:-1.1px;white-space:nowrap;font-weight:500}
+.brand b{font-weight:810;letter-spacing:-1.2px}
+.brand img{width:46px;height:46px}
+nav,.actions,.tablist,.links{display:flex;align-items:center;gap:clamp(18px,3vw,42px)}
+nav a,.btn,.link,.tab{text-decoration:none;font-size:15px;letter-spacing:-.015em;font-weight:590}
+.link{gap:7px;white-space:nowrap}
+.link svg,.btn svg{height:19px;width:19px}
+nav .link{padding:8px 16px;border:1px solid #cececa;border-radius:24px}
+.btn{justify-content:center;gap:10px;min-height:54px;padding:0 26px;width:max-content;max-width:100%;border-radius:30px;font-size:17px;font-weight:640;background:var(--orange);color:#241309;transition:background .2s,transform .2s}
+.btn:hover,.btn:focus-visible{background:#ff852f;color:#241309;transform:translateY(-2px)}
+.btn:active{transform:translateY(0)}
+.btn.dark{background:#202126;color:white}
+.btn.dark:hover{background:#393a40}
+.hero{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;padding:clamp(46px,5.6vw,90px) 0 clamp(62px,7vw,110px);gap:1vw}
+.kicker{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:610;color:#55565b;letter-spacing:-.012em}
+.kicker:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--orange)}
+h1,h2,h3{font-weight:690;letter-spacing:-.052em;text-wrap:balance}
+h1{font-size:clamp(48px,6.65vw,88px);line-height:1.005;letter-spacing:-.065em;margin:20px 0 23px}
+h1 span{color:#df4a03}
+.lead{color:var(--sub);max-width:480px;font-size:clamp(18px,1.62vw,22px);line-height:1.45;letter-spacing:-.022em;text-wrap:pretty}
+.actions{margin:32px 0 13px;gap:26px}
+.actions .link{font-size:16px}
+.note{font-size:13px;letter-spacing:-.01em;color:var(--sub)}
+.mark{position:relative;isolation:isolate;display:grid;place-items:center}
+.mark>img{width:95%;height:auto;transform:rotate(-3deg);transition:transform .55s cubic-bezier(.2,1.5,.48,1);filter:drop-shadow(0 16px 16px #6b34150c)}
+.mark:hover img{transform:translateY(-8px) rotate(3deg)}
+.mark:after{content:"";position:absolute;z-index:-1;width:73%;height:8%;bottom:1%;left:15%;border-radius:50%;background:radial-gradient(ellipse,#52200531,transparent 68%);filter:blur(8px)}
+/* A private, static example. No account or conversation data is read. */
+.tour{border-radius:36px;padding:clamp(26px,4vw,55px) clamp(20px,5.2vw,76px) clamp(30px,4.3vw,56px);background:radial-gradient(ellipse at 0 100%,#ff8039 0%,transparent 58%),radial-gradient(ellipse at 92% 0,#fff0d1 0%,transparent 60%),linear-gradient(129deg,#ffc190,#ff9b56 52%,#ff6a18);overflow:hidden}
+.tourhead{margin-bottom:30px}
+.tour h2{font-size:clamp(25px,2.65vw,36px);line-height:1.13;letter-spacing:-.045em}
+.tablist{background:#fff9edb8;padding:5px;border-radius:28px;gap:1px}
+.tab{border-radius:22px;padding:8px 17px;gap:8px;font-size:14px}
+.tab[aria-pressed=true]{background:var(--ink);color:#fff}
+.tab:not([aria-pressed=true]):hover{background:#fffc}
+.screen{background:#fafafa;border-radius:16px;box-shadow:0 2px 3px #45200d28,0 25px 58px -19px #54260d70;overflow:hidden;border:1px solid #24120922;font-size:14px;line-height:1.34}
+.titlebar{display:grid;align-items:center;grid-template-columns:1fr auto 1fr;height:35px;background:#2e2e31;color:#d8d8da;font-size:12px;font-weight:570}
+.lights{margin-left:15px;display:flex;gap:7px}
+.lights i{width:10px;height:10px;background:#ff6057;border-radius:50%}
+.lights i:nth-child(2){background:#ffbf41}.lights i:nth-child(3){background:#2fcb50}
+.surface{display:grid;grid-template-columns:20% 1fr 30%;min-height:340px}
+.rail{padding:20px 12px;background:#1c1d21;color:#c7c8cd}
+.rail .brand{color:white;font-size:17px;gap:6px;margin:0 0 22px 4px;letter-spacing:-.6px}
+.rail .brand img{width:30px;height:30px}
+.rail p{padding:8px 9px;font-size:13px;gap:9px}
+.rail p svg{width:16px;height:16px}
+.rail .here{background:#ffffff17;color:white;border-radius:7px}
+.here svg{color:#ff985c}
+.rail small,.minor{display:block;font-weight:650;font-size:10px;color:#a6a8b0;text-transform:uppercase;letter-spacing:.11em}
+.rail small{margin:24px 9px 6px}
+.rail p i{width:17px;height:17px;display:grid;place-items:center;background:#84e0be24;color:#8de6c7;font:600 10px system-ui;font-style:normal;border-radius:5px}
+.rail p:last-child i{background:#9fbcff28;color:#94baff}
+.desk{padding:28px 7%;min-width:0}
+.minor{color:#727279}
+.desk strong{font-size:29px;font-weight:650;letter-spacing:-1.1px}
+.capture{padding:16px 15px 11px;background:white;border:1px solid #e5dfdb;box-shadow:0 3px 8px #23190e06;border-radius:12px;margin:15px 0 23px;font-size:15px;line-height:1.4}
+.taskhead{justify-content:space-between;margin-top:20px;gap:10px}
+.taskhead b,.tag{border-radius:6px;font-size:11px;white-space:nowrap;padding:6px 9px;background:#f4f4f6;font-weight:550}
+.taskhead b:last-child{background:#bc420b;color:#fff}
+.task{justify-content:space-between;gap:8px;padding:13px 0;border-bottom:1px solid #e5e5e5;font-weight:550}
+.task small{display:block;margin-top:4px;color:#74747b;font-weight:400}
+.tag{color:#a33b00;background:#ffebdd}
+.panel{background:#fff;padding:29px 9%;border-left:1px solid #e9e6e4}
+.panel h3{font-size:18px;letter-spacing:-.03em;margin-bottom:19px}
+.panel h3 span{color:var(--burnt)}
+.panel section{padding:16px;border-radius:13px;background:linear-gradient(125deg,#ffefdf,#fff6eb)}
+.panel strong{font-size:18px;letter-spacing:-.035em;display:block;margin:9px 0}
+.panel p{font-size:13px;line-height:1.45;color:#5c534e}
+.meter{justify-content:space-between;padding-top:18px;font-size:12px}
+.meter b{color:#33674e}
+.caption{margin-top:28px;gap:18px;display:flex;align-items:baseline;color:#361b0b}
+.caption strong{white-space:nowrap;font-size:13px}
+.caption span{font-size:16px;letter-spacing:-.015em;line-height:1.4;min-height:2.8em}
+.section{padding:clamp(76px,9vw,124px) 0}
+.section h2,.get h2{font-size:clamp(38px,4.8vw,62px);line-height:1.04}
+.story{display:grid;grid-template-columns:1fr 1fr;gap:9%}
+.story h2{max-width:520px}
+.story h2 span{color:#a46132}
+.story p,.get p,.faq p{color:var(--sub);letter-spacing:-.015em;text-wrap:pretty}
+.story p+p{margin-top:18px}
+.story .link{margin-top:21px;color:var(--burnt)}
+.get{background:#1b1c20;color:#fff;padding:clamp(64px,7.8vw,98px) 0}
+.get .wrap{display:grid;grid-template-columns:.95fr 1fr;gap:8%}
+.get p{color:#c8c8cf}
+.get .kicker{color:#ffc199;margin-bottom:20px}
+.get h2{margin-bottom:20px}
+.get .btn{margin:26px 0 13px}
+.get .note{max-width:420px;color:#b7b7be}
+.get a:not(.btn):hover{color:#ffa361}
+.get h3,.faq h3{font-size:24px;letter-spacing:-.034em}
+.get h3{margin-bottom:6px}
+.divider{border-top:1px solid #454549;margin:29px 0 24px}
+.get .links{gap:17px;margin-top:13px;flex-wrap:wrap;font-size:15px}
+.legacy{display:flex;align-items:center;gap:9px}
+.legacy img{width:28px}
+.manual{margin-top:20px}
+.manual summary{font-size:16px;justify-content:start;gap:14px}
+pre{padding:18px;border-radius:14px;background:#0e0e10;font:13px/1.75 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+#copy{background:#fff2;border-radius:7px;padding:8px 14px;font-size:14px}
+#copy:hover{background:#fff3}
+.faq{display:grid;grid-template-columns:1fr 1.55fr;gap:6%}
+.faq details{border-bottom:1px solid var(--line)}
+summary{cursor:pointer;list-style:none;justify-content:space-between;font-weight:610;gap:14px;letter-spacing:-.023em}
+.faq summary{font-size:20px;padding:23px 0;line-height:1.3}
+.faq details:first-child summary{padding-top:5px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"+";font-size:22px;line-height:1;font-weight:400}
+details[open] summary:after{content:"−"}
+.faq p{padding:0 25px 24px 0}
+footer{border-top:1px solid var(--line);padding:34px 0;font-size:14px}
+footer .brand{font-size:19px}footer img{width:34px!important;height:34px!important}
+footer .links{gap:20px;flex-wrap:wrap}
+#app{scroll-margin-top:8px}
+.spinner{display:inline-block;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;width:16px;height:16px;animation:spin .75s linear infinite}
+.spinner[hidden]{display:none}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(max-width:960px){
+  .hero{grid-template-columns:1.25fr 1fr}.hero h1{font-size:6.55vw}
+  .tour{padding:32px}.rail{display:none}.surface{grid-template-columns:1fr 36%}
+  .tab{padding:8px 13px}.story,.get .wrap{gap:6%}.actions{gap:18px}
+}
+@media(max-width:760px){
+  .site-nav{min-height:66px;gap:10px}nav{gap:17px}.site-nav .brand{font-size:21px;gap:5px}.brand img{width:38px;height:38px}
+  nav a{font-size:14px}nav .link{padding:6px 12px}nav .optional{display:none}
+  .hero{display:flex;flex-direction:column-reverse;text-align:center;align-items:center;padding:18px 0 50px;gap:15px}
+  .mark{width:min(58vw,275px)}.hero h1{font-size:clamp(42px,10.5vw,68px);margin:15px 0 18px}
+  .hero .actions,.kicker{justify-content:center}.lead{font-size:18px;margin:auto}.actions{margin:24px 0 13px}
+  .tour{padding:28px 18px;border-radius:24px;width:calc(100% - 22px)}
+  .tourhead{flex-direction:column;gap:17px;margin-bottom:23px;text-align:center}
+  .tablist{width:min(100%,380px)}.tab{padding:9px 4px;flex:1;justify-content:center;font-size:13px}
+  .surface{grid-template-columns:1fr}.panel{border:0;border-top:1px solid #e6e5e3;padding:17px}
+  .panel h3,.meter,.extra{display:none}.panel section{padding:14px}.desk{padding:20px}
+  .desk strong{font-size:24px}.titlebar{height:30px}.lights{gap:4px;margin-left:11px}.lights i{width:8px;height:8px}
+  .caption{display:block;padding:0 4px;margin-top:19px}.caption strong{display:block;margin-bottom:6px}
+  .caption span{display:block;font-size:15px;min-height:4.2em}
+  .story,.faq,.get .wrap{grid-template-columns:1fr;gap:30px}
+  .get .kicker{justify-content:flex-start}.get .wrap{gap:42px}.section{padding:62px 0}
+  .faq summary{font-size:18px}.faq p{padding-right:0}footer.row{flex-direction:column;align-items:flex-start}
+}
+@media(max-width:435px){
+  nav .minor-link{display:none}.hero .btn{min-height:48px;padding:0 18px;font-size:16px}
+  .hero .link{font-size:14px;gap:4px}.actions{gap:16px}.hero .note{font-size:12px}
+}
+@media(max-width:350px){.actions{flex-direction:column}.taskhead b{font-size:10px}.hero h1{font-size:37px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-
-<header class="hero wrap">
-  <svg class="spinner" viewBox="0 0 100 100" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="spinner-gradient" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#a855f7"/>
-        <stop offset="1" stop-color="#22d3ee"/>
-      </linearGradient>
-    </defs>
-    <g stroke="url(#spinner-gradient)" stroke-width="3">
-      <circle cx="50" cy="22" r="15" fill="#18121f"/>
-      <circle cx="74" cy="64" r="15" fill="#18121f"/>
-      <circle cx="26" cy="64" r="15" fill="#18121f"/>
-      <circle cx="50" cy="50" r="11" fill="#0b0b0d"/>
-    </g>
-    <circle cx="50" cy="50" r="4" fill="url(#spinner-gradient)"/>
-  </svg>
-  <h1 class="wordmark">S<span class="pi">PI</span>N</h1>
-  <p class="sub">Super | Pi | Interoperable | Navigator</p>
-  <p class="tag">Run multiple AI coding projects from <strong>one visual command center</strong>.</p>
-  <div class="cta">
-    <a class="btn primary" href="https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5">Download for Mac</a>
-    <a class="btn ghost" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/INSTALL_MACOS.md">Install guide</a>
-    <a class="btn ghost" href="https://github.com/claudiaclawdbot/spin">View source</a>
-  </div>
-  <figure class="hero-demo">
-    <img src="assets/spin-public-beta-demo.gif" alt="SPIN for Mac showing the Navigator, an isolated project workspace, and a live project board">
-  </figure>
+<header class="wrap row site-nav" id="home">
+  <a class="brand" href="#home"><img src="assets/spin-cap.svg" alt="" width="46" height="46"><span><b>SPIN</b> Daily</span></a>
+  <nav aria-label="Main">
+    <a class="optional" href="#tour">How it works</a>
+    <a href="#get">Get SPIN</a>
+    <a class="minor-link" href="#faq">FAQ</a>
+    <a class="link" href="https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
 </header>
-
-<section id="what" class="wrap">
-  <h2><span class="n">01</span>One workspace for every project</h2>
-  <p class="lede">SPIN brings project agents, execution state, model routing, and approval controls into one Mac app without mixing unrelated repository contexts.</p>
-  <div class="grid">
-    <div class="card"><h3>Portfolio view</h3><p>See priorities, active work, blockers, and approvals across every registered project.</p></div>
-    <div class="card"><h3>Isolated workspaces</h3><p>Each project keeps its own repository, agent context, queue, board, and receipt history.</p></div>
-    <div class="card"><h3>Persistent execution</h3><p>Supervised background jobs continue independently of a visible terminal pane.</p></div>
-    <div class="card"><h3>Consistent delegation</h3><p>Every handoff includes the objective, paths, constraints, checks, and reporting requirements.</p></div>
-    <div class="card"><h3>Flexible model routing</h3><p>OMP manages authenticated providers, model roles, retries, and fallback chains.</p></div>
-    <div class="card"><h3>Verifiable results</h3><p>Queues, handoffs, decisions, and receipts remain inspectable in local files.</p></div>
+<main>
+  <section class="wrap hero" aria-labelledby="hero-title">
+    <div>
+      <div class="kicker">SPIN Daily 5.0 Beta 1</div>
+      <h1 id="hero-title">One inbox for<br>your <span>AI agents.</span></h1>
+      <p class="lead">Turn a chat into a project brief, hand it to an agent, and bring the result back for review. All in one Mac app.</p>
+      <div class="actions">
+        <a class="btn" href="#get"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Get the beta</a>
+        <a class="link" href="#tour">See how it works <span aria-hidden="true">↓</span></a>
+      </div>
+      <p class="note">macOS 14.0 or later · Node.js 22+ · Open source</p>
+    </div>
+    <div class="mark"><img src="assets/spin-cap.svg" alt="An orange SPIN cap with a graphite propeller" width="512" height="512" fetchpriority="high"></div>
+  </section>
+  <section class="wrap tour" id="tour" aria-labelledby="tour-title">
+    <div class="row tourhead">
+      <h2 id="tour-title">Follow one idea.</h2>
+      <div class="tablist" role="group" aria-label="Example workflow">
+        <button class="tab" aria-pressed="true" aria-controls="example" data-step="0">Capture</button>
+        <button class="tab" aria-pressed="false" aria-controls="example" data-step="1">Hand off</button>
+        <button class="tab" aria-pressed="false" aria-controls="example" data-step="2">Review</button>
+      </div>
+    </div>
+    <figure id="example">
+      <div class="screen" aria-label="Illustration of the SPIN Daily window">
+        <div class="titlebar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span>SPIN Daily</div>
+        <div class="surface">
+          <div class="rail" aria-hidden="true">
+            <div class="brand"><img src="assets/spin-cap.svg" alt=""><span><b>SPIN</b> Daily</span></div>
+            <p class="here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>Today</p>
+            <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 6 4h12l3 9v7H3zM3 13h5l2 3h4l2-3h5"/></svg>All work</p>
+            <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3 2 20h20L12 3Zm0 6v4m0 3v.5"/></svg>Needs you</p>
+            <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>In progress</p>
+            <small>Projects</small>
+            <p><i>A</i>Atlas Studio</p>
+            <p><i>P</i>Paper Trail</p>
+          </div>
+          <div class="desk">
+            <strong id="view">Today</strong>
+            <div class="capture">
+              <div id="objective">Add a waitlist to the Atlas Studio homepage. Ask for email only.</div>
+              <div class="taskhead"><b>Atlas Studio</b><b id="action">Capture &nbsp; ⌘ ↵</b></div>
+            </div>
+            <b>Up next</b>
+            <div class="task"><div>Homepage waitlist<small id="source">Atlas Studio · ChatGPT</small></div><span id="stage" class="tag">Open</span></div>
+            <div class="task extra"><div>Update the welcome email<small>Paper Trail · Claude</small></div><span class="tag">Open</span></div>
+          </div>
+          <div class="panel">
+            <h3><span aria-hidden="true">✦</span> Navigator</h3>
+            <section><span id="label" class="minor">Owner brief</span>
+              <strong id="next">Next on your list</strong>
+              <p id="detail">Add a waitlist to the Atlas Studio homepage. Ask for email only.</p>
+            </section>
+            <div class="meter"><span>Project memory</span><b>1 pin</b></div>
+            <div class="meter"><span>Daily starts</span><b>0 / 8</b></div>
+          </div>
+        </div>
+      </div>
+      <figcaption class="caption" aria-live="polite" aria-atomic="true">
+        <strong id="count">Example 1 of 3</strong>
+        <span id="explain">Paste the part of a chat worth keeping. Pick the project and press ⌘ Return. The idea stays on your Mac until you share it.</span>
+      </figcaption>
+    </figure>
+  </section>
+  <section class="wrap story section" id="memory">
+    <h2>Project isolation comes first.</h2>
+    <div>
+      <p>Pin a decision once. Daily includes up to four recent pins from that project when you prepare a brief. The client’s style guide stays with the client. Your other projects keep their own notes.</p>
+      <p>Navigator gives you a short owner brief across projects. Open a task to see the details, choose a writer and reviewer, or copy a handoff into Cursor or an existing chat.</p>
+      <p>Already using SPIN? Daily reads your project list and can show a selected handoff and its receipts. SPIN for Mac remains the visual command center for OMP agents in separate cmux workspaces. It manages job queues, approvals and provider fallback.</p>
+      <a class="link" href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/ARCHITECTURE.md">Explore the architecture <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+  <section class="get" id="get" aria-labelledby="get-title">
+    <div class="wrap">
+      <div>
+        <div class="kicker">5.0 Beta 1</div>
+        <h2 id="get-title">Get SPIN Daily.</h2>
+        <p>Runs alongside SPIN in its own local profile. Start with the inbox and connect an agent when you’re ready.</p>
+        <a class="btn" href="https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml?query=branch%3Abeta%2Forganizational-memory" id="builds">Find a Mac build <span aria-hidden="true">↗</span></a>
+        <p class="note">Sign in to GitHub, open a successful run and download <b>SPIN-Daily-macOS</b> under Artifacts. Builds expire after seven days. You can always build from source.</p>
+      </div>
+      <div>
+        <h3>Source and CLI</h3>
+        <p>Daily requires macOS 14.0 or later and Node.js 22 or newer. Building from source also requires Apple’s command line tools.</p>
+        <div class="links">
+          <a href="https://github.com/claudiaclawdbot/spin/archive/refs/heads/beta/organizational-memory.zip">Download source ZIP</a>
+          <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/BETA.md#spin-daily-on-mac">Setup guide ↗</a>
+        </div>
+        <details class="manual">
+          <summary>Build in Terminal</summary>
+          <pre><code id="commands">git clone --single-branch --branch beta/organizational-memory https://github.com/claudiaclawdbot/spin.git spin-daily &amp;&amp;
+cd spin-daily &amp;&amp;
+bash scripts/build-daily.sh --test &amp;&amp;
+open 'dist/SPIN Daily.app'</code></pre>
+          <button id="copy" aria-live="polite" hidden><span class="spinner" hidden aria-hidden="true"></span> <span id="copy-label">Copy commands</span></button>
+        </details>
+        <div class="divider" id="app">
+          <h3 class="legacy"><img src="assets/spin-icon.svg" alt="">SPIN for Mac</h3>
+          <p>The original OMP and cmux workspace for Apple silicon. Its installer is separate from Daily.</p>
+          <div class="links">
+            <a href="https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5">Download 4.1.0 Beta 5</a>
+            <a href="https://github.com/claudiaclawdbot/spin/blob/main/docs/INSTALL_MACOS.md">Install guide</a>
+            <a href="https://github.com/claudiaclawdbot/spin/blob/main/docs/releases/SPIN-4.1.0-beta.5.md">Release notes</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="wrap" style="display:block;margin-top:36px"><p class="note" style="max-width:none">Both builds are ad-hoc signed and not Apple-notarized. Read the install guide and verify the checksum before opening a download.</p></div>
+  </section>
+  <section class="wrap section faq" id="faq">
+    <h2>Before you start.</h2>
+    <div>
+      <details>
+        <summary>Can I bring in my existing chats?</summary>
+        <p>Paste an excerpt or import a short UTF-8 text file. Daily doesn’t sync your chat history. Copy a brief into ChatGPT, Claude, Grok or Cursor, then use Add result to bring the reply back.</p>
+      </details>
+      <details>
+        <summary>What can agents do on their own?</summary>
+        <p>For an internal draft, choose compatible local OMP, Codex or Claude Code sessions. A writer drafts, a reviewer checks the result, and the writer can revise once. Daily leaves the result for you to review. It doesn’t send it to a customer or deploy code.</p>
+      </details>
+      <details>
+        <summary>Does each idea use my AI quota?</summary>
+        <p>Capturing, searching and preparing a handoff use no model calls. A review cycle normally uses two to four agent starts. The default daily limit is eight starts. It counts launches, including failures, and cannot enforce a dollar or token budget. Check your provider settings before running a task.</p>
+      </details>
+      <details>
+        <summary>Where does my work live?</summary>
+        <p>Daily saves plain files on your Mac. Keep secrets out of notes. You can inspect the brief before sharing it. A model run sends that material to the providers you configure. Project scoping helps organize context, but it isn’t an operating system sandbox.</p>
+      </details>
+      <details>
+        <summary>What does the original workspace look like?</summary>
+        <p>This short clip shows the SPIN 4.1 project floors. <a href="assets/spin-public-beta-demo.gif">Open the GIF</a>.</p>
+        <video controls playsinline preload="none" width="960" style="width:100%;height:auto;border-radius:12px;margin-bottom:20px" aria-label="SPIN 4.1 workspace demo" poster="assets/spin-public-beta-demo-poster.png" src="assets/spin-public-beta-demo.mp4"></video>
+      </details>
+    </div>
+  </section>
+</main>
+<footer class="wrap row">
+  <a href="#home" class="brand"><img src="assets/spin-cap.svg" alt=""><span><b>SPIN</b> Daily</span></a>
+  <div class="links">
+    <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/CHANGELOG.md">What’s new</a>
+    <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/BETA.md">Documentation</a>
+    <a href="https://github.com/claudiaclawdbot/spin/issues">Report an issue</a>
+    <a href="https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory">GitHub ↗</a>
   </div>
-</section>
-
-<section id="interoperability" class="wrap">
-  <h2><span class="n">02</span>Project isolation comes first</h2>
-  <p class="lede">SPIN coordinates separate project agents instead of forcing an entire portfolio into one shared prompt. Model and provider portability sits underneath that project layer.</p>
-  <div class="grid">
-    <div class="card"><h3>Across projects</h3><p>Agents cooperate through durable queues, handoffs, receipts, and Navigator decisions while retaining focused repository context.</p></div>
-    <div class="card"><h3>Across models</h3><p>OMP can route work through configured OpenAI, Anthropic, OpenRouter, Gemini, or local provider lanes.</p></div>
-    <div class="card"><h3>Across sessions</h3><p>File-backed state and supervised processes preserve work through terminal changes and app relaunches.</p></div>
-  </div>
-</section>
-
-<section id="workflow" class="wrap">
-  <h2><span class="n">03</span>A clear operating model</h2>
-  <p class="lede">The Navigator owns cross-project priorities and routing. Project agents own implementation inside their registered repositories. The background driver keeps queued work moving.</p>
-  <div class="term">
-    <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">workspace status</span></div>
-    <pre><span class="p">$</span> <span class="c">spin</span> up
-<span class="o">  [ok] Navigator online</span>
-<span class="o">  [ok] Project workspaces restored</span>
-<span class="o">  [ok] Background driver supervised</span></pre>
-  </div>
-  <div class="grid" style="margin-top:16px">
-    <div class="card"><h3>Navigator</h3><p>Creates projects, routes work, refines handoffs, tracks blockers, and surfaces approvals.</p></div>
-    <div class="card"><h3>Project agents</h3><p>Execute scoped work with the repository context, tools, model policy, and checks for one project.</p></div>
-    <div class="card"><h3>Background driver</h3><p>Dispatches durable jobs, monitors state changes, records outcomes, and prevents duplicate cycles.</p></div>
-  </div>
-</section>
-
-<section id="app" class="wrap">
-  <h2><span class="n">04</span>SPIN for Mac</h2>
-  <p class="lede">The Mac app packages the SPIN-branded workspace, OMP/Pi agent runtime, project orchestration, health checks, and update controls in one installation.</p>
-  <div class="grid">
-    <div class="card"><h3>Self-contained app</h3><p>Includes the workspace engine, <code>omp</code>, <code>spin-agent</code>, runtime scripts, health checks, and product assets.</p></div>
-    <div class="card"><h3>Provider setup through OMP</h3><p>Provider credentials remain in OMP or the provider's standard CLI configuration.</p></div>
-    <div class="card"><h3>Local runtime state</h3><p>Project metadata, queues, approvals, and receipts stay under Application Support on the Mac.</p></div>
-    <div class="card"><h3>Checked updates</h3><p>Downloaded releases are verified before app code is replaced, with backup and rollback metadata.</p></div>
-  </div>
-  <div class="status"><strong>Release status:</strong> Version 4.1.0 Beta 5 requires an Apple silicon Mac with macOS 14.0 or later. The DMG is ad-hoc signed and not Apple-notarized, so macOS may require Control-click and Open on first launch.</div>
-  <div class="cta" style="justify-content:flex-start;margin-top:16px">
-    <a class="btn primary" href="https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5">Download SPIN</a>
-    <a class="btn ghost" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/INSTALL_MACOS.md">Installation</a>
-    <a class="btn ghost" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/releases/SPIN-4.1.0-beta.5.md">Release notes</a>
-  </div>
-</section>
-
-<section id="install" class="wrap">
-  <h2><span class="n">05</span>Source and CLI</h2>
-  <p class="lede">The source install supports Linux, headless operation, automation, debugging, and app development. The standard Mac install does not require it.</p>
-  <div class="term">
-    <div class="bar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="title">clone and install</span><button class="copy" data-copy="git clone https://github.com/claudiaclawdbot/spin.git ~/spin &amp;&amp; cd ~/spin &amp;&amp; ./install.sh">copy</button></div>
-    <pre><span class="p">$</span> <span class="c">git</span> clone https://github.com/claudiaclawdbot/spin.git ~/spin
-<span class="p">$</span> <span class="c">cd</span> ~/spin <span class="p">&amp;&amp;</span> <span class="c">./install.sh</span>
-<span class="p">$</span> <span class="c">spin</span> init
-<span class="p">$</span> <span class="c">spin</span></pre>
-  </div>
-  <p class="lede">The source lane requires <code>bash</code>, <code>node</code>, and OMP or a supported fallback agent CLI. Add <code>cmux</code> for the visual workspace outside the packaged app.</p>
-</section>
-
-<section id="state" class="wrap">
-  <h2><span class="n">06</span>Local and inspectable</h2>
-  <p class="lede">SPIN uses checked file operations instead of a hidden cloud control plane. Runtime state can be inspected, backed up, diffed, and recovered with standard tools.</p>
-  <div class="flow">
-    <div class="lane"><span class="operator">operator</span><span class="arrow">-- approve --&gt;</span><span class="file">APPROVALS.md</span><span class="arrow">--&gt;</span><span class="box">Navigator</span><span class="arrow">--&gt;</span><span class="file">AGENT_QUEUE.json</span></div>
-    <div class="lane"><span class="operator">operator</span><span class="arrow">&lt;-- status --</span><span class="file">HUMAN_QUEUE.md</span><span class="arrow">&lt;--</span><span class="box">driver</span><span class="arrow">&lt;--</span><span class="file">project receipts</span></div>
-  </div>
-  <table>
-    <tr><th>Layer</th><th>Responsibility</th></tr>
-    <tr><td><strong>SPIN</strong></td><td class="dimcell">Project registry, routing, approvals, queues, receipts, and supervision</td></tr>
-    <tr><td><code>omp</code></td><td class="dimcell">Agent sessions, provider authentication, model selection, retry, and fallback</td></tr>
-    <tr><td>cmux-derived workspace</td><td class="dimcell">Visual tabs, terminals, boards, and workspace control</td></tr>
-    <tr><td>Vendor CLIs</td><td class="dimcell">Outer fallback when the primary OMP path is unavailable</td></tr>
-  </table>
-</section>
-
-<section id="approvals" class="wrap">
-  <h2><span class="n">07</span>Approval controls</h2>
-  <p class="lede">Local, reversible work can continue without interruption. Sensitive actions fail closed unless the owner enabled an exact target and fixed command; each execution writes an audit receipt.</p>
-  <div class="gates">
-    <div class="gate"><b>External communication</b><span>Email, messages, forms, and public posts</span></div>
-    <div class="gate"><b>New spending</b><span>Purchases, wallets, paid APIs, and account upgrades</span></div>
-    <div class="gate"><b>Production changes</b><span>Deployments, releases, and live configuration</span></div>
-    <div class="gate"><b>Protected source</b><span>Protected branches and configured repositories</span></div>
-  </div>
-</section>
-
-<section id="docs" class="wrap">
-  <h2><span class="n">08</span>Documentation</h2>
-  <div class="grid">
-    <a class="card" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/INSTALL_MACOS.md"><h3>Install SPIN for Mac</h3><p>Requirements, download verification, onboarding, updates, and uninstall.</p></a>
-    <a class="card" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/ARCHITECTURE.md"><h3>Architecture</h3><p>Runtime layers, project isolation, job lifecycle, and state contracts.</p></a>
-    <a class="card" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/ACTION_BROKER.md"><h3>Action policy</h3><p>Exact rules, spend caps, denied requests, and execution receipts.</p></a>
-    <a class="card" href="https://github.com/claudiaclawdbot/spin/blob/main/SECURITY.md"><h3>Security</h3><p>Local permissions, approval boundaries, credentials, and vulnerability reporting.</p></a>
-    <a class="card" href="https://github.com/claudiaclawdbot/spin/blob/main/docs/ROADMAP.md"><h3>Roadmap</h3><p>Current limitations, reliability work, distribution goals, and planned capabilities.</p></a>
-  </div>
-</section>
-
-<footer class="wrap">
-  <strong>SPIN</strong> | Super Pi Interoperable Navigator<br>
-  Built in the open under the MIT license | <a href="https://github.com/claudiaclawdbot/spin">github.com/claudiaclawdbot/spin</a>
 </footer>
-
 <script>
-  document.querySelectorAll('.copy').forEach(button => {
-    button.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy);
-        const previous = button.textContent;
-        button.textContent = 'copied';
-        setTimeout(() => { button.textContent = previous; }, 1400);
-      } catch (error) {}
-    });
-  });
+const byId = id => document.getElementById(id);
+const fields = ['view','objective','action','source','stage','label','next','detail','count','explain'];
+const steps = [
+  Object.fromEntries(fields.map(id => [id,byId(id).textContent])),
+  {
+    view:'In progress', objective:'Add the email field below the headline. Use the existing form style. Check keyboard navigation.',
+    action:'Copy handoff', source:'Atlas Studio · Cursor',stage:'Handed off',label:'Project memory',
+    next:'Use the existing form',detail:'One pinned decision travels with the task. Notes from Paper Trail stay out of the brief.',
+    count:'Example 2 of 3',explain:'Preview the brief, copy it to Cursor and track the handoff. The agent gets the relevant project notes without the entire chat.'
+  },
+  {
+    view:'Needs you',objective:'Email field added. Keyboard navigation works. The mobile layout still needs a check.',
+    action:'Add result',source:'Atlas Studio · Cursor',stage:'Review',label:'Owner brief',
+    next:'1 ready for you',detail:'Review the waitlist changes. Check the small-screen layout before marking this task complete.',
+    count:'Example 3 of 3',explain:'Paste the reply back into the same task. The owner brief surfaces the open question so you can continue without hunting for the original chat.'
+  }
+];
+const tabs = document.querySelectorAll('[data-step]');
+for (const button of tabs) button.addEventListener('click',()=>{
+  for (const tab of tabs) tab.setAttribute('aria-pressed',String(button===tab));
+  const step = steps[Number(button.dataset.step)];
+  for (const id of fields) byId(id).textContent=step[id];
+});
+const copy = byId('copy');
+if (navigator.clipboard) copy.hidden = false;
+copy.addEventListener('click',async()=>{
+  copy.disabled=true;
+  try {
+    copy.firstElementChild.hidden=false;
+    byId('copy-label').textContent='Copying';
+    await navigator.clipboard.writeText(byId('commands').textContent);
+    byId('copy-label').textContent='Copied';
+  } catch {
+    byId('copy-label').textContent='Select the commands above to copy';
+  } finally {
+    copy.firstElementChild.hidden=true;
+    copy.disabled=false;
+  }
+});
 </script>
 </body>
 </html>
