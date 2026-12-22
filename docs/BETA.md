@@ -16,11 +16,22 @@ open 'dist/SPIN Daily.app'
 
 The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in [beta validation](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml) also builds the app. This is an ad-hoc signed development build. It has no Apple notarization or automatic updates. To keep it, copy SPIN Daily.app into your personal Applications folder. Leave SPIN.app in place.
 
-### A first task
+### Plan work across projects
 
-1. In **Today**, paste the useful part of a chat and pick a source. Daily previews the matching project and available pin count locally. Ambiguous names go to Inbox. Choose another project if needed. Use **Capture** (Cmd+Return) to save or **Delegate…** to save and preview a brief. Cmd+K searches saved work. Use the plus beside Projects for another local folder.
+In **Today**, enter “For Studio, write a launch note and for Northwind, draft an email.” Replace the examples with the names of folders you connected. Press **⌘ J** or choose **Ask Navigator**.
+
+1. Check the split and the project for every task. Add, remove or edit tasks before choosing **Preview briefs**. A plan holds up to six. If one task mentions multiple known projects, separate the requests first.
+2. Expand each brief to check what will leave the Mac. **Save plan** stores it locally. **My plans** lets you reopen the plan and review open tasks later. Saved tasks use a fresh preview when you start them.
+3. Choose a writer and reviewer. Daily prefers verified sign-ins and remembers your last available team. Check both selections before starting. A two-task plan needs at least four starts. Allow eight if both drafts need a revision.
+4. Open **Plan report** to compare results and blockers. Save a Markdown copy or use **Follow up…** on a result. A follow-up can include up to 4,096 characters from the previous result in the same project. A combined report can contain information from several projects. Check it before sharing.
+
+**What needs me?**, **What changed?** and **What’s next?** read local state without starting a model. Try “What did we decide about Studio?” for pinned notes. These are local rules for common questions. For other requests, expect an editable plan. **What changed?** can include the last four local Git commit subjects for one connected repository. If access times out, use **Reconnect folder…** and select the original repository. Preparing a draft from these subjects still requires a separate preview.
+
+### A single task
+
+1. In **Today**, paste the useful part of a chat and pick a source. Daily previews the matching project and available pin count locally. Ambiguous names go to Inbox. Choose another project if needed. Use **Capture** (Cmd+Return) to save one card or **Ask Navigator** for a plan. Cmd+K searches saved work. Use the plus beside Projects for another local folder.
 2. Open a card. Set an objective and acceptance criteria with Edit. Pin decisions you want other tasks in this project to use. New briefs include up to four recent pins of 800 characters each. Completed cards drop out of memory. A registered project can preview and attach a snapshot of its current handoff and recent receipts.
-3. For a manual handoff, choose **Hand off…**. **Copy only** leaves the task unchanged. **Copy & track** marks it as handed off. **Copy & open** also opens ChatGPT, Claude or Grok in your browser, or the selected folder in Cursor. For OMP, copy into your existing session. Paste the brief yourself. **Add result** brings a reply back for review. Daily does not scrape, sync or send messages into existing chats.
+3. For a manual handoff, choose **Hand off…**. **Copy only** leaves the task unchanged. **Copy & track** marks it as handed off. **Copy & open** also opens ChatGPT, Claude or Grok web in your browser, or the selected folder in Grok Build / Cursor. For OMP, copy into your existing session. Paste the brief yourself. **Add result** brings a reply back for review. Daily does not scrape, sync or send messages into existing chats.
 4. For an internal draft, choose Review brief & delegate. Check the information and both providers before starting. The writer and reviewer run in separate sessions and can use the same account. The reviewer must return evidence. The coordinator can request one revision. A successful review still requires an owner decision to mark the task complete.
 5. Navigator in **Today** puts reviews and blockers first. Select a task to open details and press Esc to return. **Needs you** lists all reviews and failures. **Owner brief** summarizes up to eight decisions and 25 projects. It contains cross-project excerpts. Review it before copying. Old floor alerts are read-only. Resolve them in the original workspace.
 
@@ -34,9 +45,15 @@ Click the agent in the bottom bar. **Install** opens the tool's setup guide when
 
 Daily checks again when you return. If setup is still in progress, choose **Agents & limits → Recheck agents** when it finishes. The workspace shortcuts open ChatGPT, Claude, Grok or Cursor without copying a brief. Browser sign-in and CLI sign-in are separate.
 
+### Check Grok Build computer use
+
+In **Agents & limits**, select **Check Grok Build computer use…**. Leave the window open, choose **Copy prompt & open Grok Build**, then paste the prompt into a fresh chat. The prompt asks the agent to read one visible label. It contains no project brief or answer. Paste the response into Daily and choose **Check reply**. This manual check compares the returned text. It cannot certify how the agent obtained it.
+
+If the agent reports missing permissions, look for **Grok Build Computer Use** under Privacy & Security in System Settings. Depending on macOS, the controls may be named **Device Control and Data Access** (Accessibility) and **Screen & System Audio Recording**. These allow broad access to your Mac. Only enable them for a helper you trust. Reopen the helper if macOS requests it. You can always use a manual handoff without enabling desktop control. Grok runs outside Daily’s CLI counter and can use provider quota.
+
 ### Resources and trust
 
-The app checks installed CLIs. OMP runs first in the selector when compatible. The source checkout can use its isolated OMP profile. The standalone window discovers the installed SPIN OMP or a local OMP binary. The 19.8.6 npm compatibility check below does not change the version in SPIN.app. Codex uses the ChatGPT app CLI when present and checks for ChatGPT login. Claude Code needs a local sign-in. Open Agents & limits to inspect versions or recheck after sign-in.
+The app checks installed CLIs. Codex and Claude Code require their respective ChatGPT and Claude.ai sign-ins. Daily checks the selected account route again before each step. The source checkout can use its isolated OMP profile. The standalone window discovers the installed SPIN OMP or a local OMP binary. The 19.8.6 npm compatibility check below does not change the version in SPIN.app. Codex uses the ChatGPT app CLI when present and checks for ChatGPT login. Open Agents & limits to inspect versions or recheck after sign-in.
 
 Capturing, searching and preparing a handoff do not start a model. A complete review takes two to four CLI starts. The default limit is eight per local calendar day, including failed starts. Zero disables new model runs. The counter cannot measure tokens, provider retries, dollar charges or subscription balances. OMP can use its configured routing. Verify the model, accounts and billing before use. Daily never silently retries a failed command with a different CLI.
 
