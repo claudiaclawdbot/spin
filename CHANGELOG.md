@@ -8,6 +8,9 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- Build 50004 moves Navigator into Today. Open task details on demand, preview the suggested project and pins while typing, then delegate or hand off from the same view.
+- Added bottom-bar setup for OMP, Codex and Claude Code, an agent recheck on return, and **Copy & open** for ChatGPT, Claude, Grok and Cursor. The user still pastes the brief and controls each run.
+- Updated the Mac workspace and website tour to use the cap palette. Blue marks actions, green signals returned work, yellow marks waiting and red flags blockers.
 - Introduced a flat, four-color propeller cap across the Daily window, Mac icon, [product site](https://claudiaclawdbot.github.io/spin/) and beta README. The interactive example follows a task from a chat excerpt to a reviewed handoff. The original SPIN for Mac keeps its own icon and installer.
 - Fixed distorted 16- and 32-pixel Finder icons in the Daily Mac build.
 - Added a separate [Mac companion window](docs/BETA.md#spin-daily-on-mac) with a local inbox, project memory, search, owner brief and review queue. The existing cmux app and its registry remain separate.
