@@ -53,6 +53,7 @@ _spin_codex_candidates() {
   [ -n "${SPIN_CODEX_BIN:-}" ] && printf '%s\n' "$SPIN_CODEX_BIN"
   [ -n "${CODEX_CLI_PATH:-}" ] && printf '%s\n' "$CODEX_CLI_PATH"
   printf '%s\n' \
+    "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex" \
     "/Applications/ChatGPT.app/Contents/Resources/codex" \
     "/Applications/Codex.app/Contents/Resources/codex"
   while IFS= read -r dir; do
