@@ -25,14 +25,18 @@ function binaries() {
     claude: locate('claude')
   };
 }
+// Keep Claude's account login, but leave machine-specific hooks, skills, browser
+// integration and project settings out of text-only draft/review sessions.
+const claudeSettings=['--setting-sources','','--settings','{"disableAllHooks":true,"autoMemoryEnabled":false}'];
 const options = {
   omp: ['-p','--no-session','--no-tools','--no-lsp','--no-extensions','--no-rules','--no-skills','--no-title'],
   codex: ['exec','--no-subagents','--ephemeral','--ignore-user-config','--skip-git-repo-check','--sandbox','read-only','--color','never','-'],
-  claude: ['-p','--tools','','--strict-mcp-config','--no-session-persistence','--setting-sources','user']
+  claude: ['-p','--tools','','--strict-mcp-config','--no-session-persistence','--disable-slash-commands',
+    '--no-chrome','--permission-mode','dontAsk',...claudeSettings]
 };
 function environment() {
   // Do not forward arbitrary shell credentials, runtime injection or API key overrides.
-  const env = { PATH:[home+'/.bun/bin','/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin','/usr/sbin'].join(':'), NO_COLOR:'1' };
+  const env = { SHELL:process.platform==='darwin'?'/bin/zsh':'/bin/sh', PATH:[home+'/.bun/bin','/opt/homebrew/bin','/usr/local/bin','/usr/bin','/bin','/usr/sbin'].join(':'), NO_COLOR:'1' };
   for (const key of ['HOME','USER','LANG','TMPDIR','LOGNAME']) if (process.env[key]) env[key]=process.env[key];
   return env;
 }
@@ -70,9 +74,11 @@ async function probe(cwd,files=binaries()) {
   const entries = await Promise.all(Object.entries(files).map(async ([key,file])=>{
     const result = {key, installed:!!file, ready:false, detail:'Not installed'};
     if (!file) return result;
-    const read = async args => {
-      const {stdout,stderr}=await run(file,args,{cwd,timeout:8000,maxBuffer:1024*1024,env:environment()});
-      return stdout+'\n'+stderr;
+    const read = async (args,auth=false) => {
+      // A cold login check can wait for macOS Keychain. A timeout or a CLI
+      // warning must never be mistaken for a signed-out account.
+      const {stdout,stderr}=await run(file,args,{cwd,timeout:auth?30000:12000,maxBuffer:1024*1024,env:environment()});
+      return key==='claude' && auth?stdout:stdout+'\n'+stderr;
     };
     try {
       const version = await read(['--version']);
@@ -82,18 +88,24 @@ async function probe(cwd,files=binaries()) {
         if (options.omp.some(arg=>!help.includes(arg))) throw Error();
         result.detail='CLI available · verify provider and model';
       } else if (key==='codex') {
-        const status=await read(['login','status']).catch(()=> '');
+        const status=await read(['login','status'],true).catch(e=>{
+          if (!e.killed && /not logged in/i.test(e.stderr||e.stdout||'')) return '';
+          throw e;
+        });
         if (!/^logged in using chatgpt/im.test(status)) return {...result,detail:'ChatGPT sign-in needed'};
         result.detail='ChatGPT sign-in detected';
       } else {
-        const status=await read(['auth','status']).catch(e=>e.stdout||'{}');
+        const status=await read([...claudeSettings,'auth','status'],true).catch(e=>{
+          if (!e.killed && e.stdout && JSON.parse(e.stdout).loggedIn===false) return e.stdout;
+          throw e;
+        });
         const account=JSON.parse(status.trim());
         if (!account.loggedIn) return {...result,detail:'Sign-in needed'};
         if (account.authMethod!=='claude.ai') return {...result,detail:'Claude.ai sign-in required'};
         result.detail='Claude.ai sign-in detected';
       }
       result.ready=true;
-    } catch { result.detail='CLI check failed'; }
+    } catch(e) { result.detail=e.killed?'CLI check timed out':'CLI check failed'; }
     return result;
   }));
   return entries;
@@ -115,6 +127,38 @@ function answer(role,raw) {
   const match=/^(PASS|REVISE)\s*\r?\n([\s\S]+)$/i.exec(raw.trim());
   if (!match) throw Error('Review lacked an explicit verdict and evidence.');
   return [match[1].toLowerCase(),match[2].trim()];
+}
+// Some CLIs return a diagnostic on stdout. Inspect it only on failure. Never
+// persist raw provider output, account identifiers, file paths or prompt text.
+function runnerError(provider,text,code) {
+  if (/\b(?:session|usage|weekly|five.hour|5.hour|plan|rate)[ -]?limit\b|out of credits|quota exceeded|too many requests|hit your limit|extra usage|credit balance|\b429\b/i.test(text)) {
+    const clock=text.match(/\bresets?\s+(?:at\s+)?((?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*[ap]m)\b/i);
+    const time=clock?.[1].replace(/\s+/g,'').toUpperCase().replace(/([AP]M)$/,' $1');
+    const name={claude:'Claude Code',codex:'Codex',omp:'OMP'}[provider]||'Provider';
+    const message=name+' limit reached. '+(time?'The provider reports a reset at '+time+'.':'Check usage for the reset time.');
+    return Object.assign(Error(message),{limitRunner:provider});
+  }
+  return Error(failureHint(text,code));
+}
+function failureHint(text,code) {
+  if (/not logged in|login required|authentication failed|invalid token|401 Unauthorized|invalid api key|please run.*\/login|oauth token.*expired/i.test(text))
+    return 'Sign in again under Agents & limits.';
+  if (/unrecognized option|unexpected argument|unknown option|unknown flag|invalid value for/i.test(text))
+    return 'This CLI version does not support a required option. Check for an update.';
+  if (/connection refused|error sending request|failed to connect|network|connection error|unable to connect|ENOTFOUND|ECONN|fetch failed|timed out/i.test(text))
+    return 'Connection failed. Check network access before retrying.';
+  if (/not available.*plan|does not (?:exist|support)|model.*(?:unavailable|not found|access)|403|forbidden|not allowed to use/i.test(text))
+    return 'Provider declined the requested account or model. Check plan access in the provider CLI.';
+  if (/EACCES|EPERM|permission denied|operation not permitted|permission.*required/i.test(text))
+    return 'Local access denied. Check the runner’s file permissions and try again.';
+  if (/overloaded|server error|service unavailable|\b5(?:00|02|03|04|29)\b/i.test(text))
+    return 'Provider unavailable. Retry when the service recovers.';
+  if (/prompt.*required|input must be provided|expected.*stdin|no prompt/i.test(text))
+    return 'The CLI did not accept the brief. Check the installed CLI version.';
+  if (/hook (?:failed|error)|error.*hook/i.test(text))
+    return 'A CLI hook failed. Check the runner configuration.';
+  return code===0?'The runner returned an empty reply. Check the CLI before retrying.':
+    'Runner failed'+(Number.isInteger(code)?' (exit '+code+')':'')+'. Check the CLI and account before retrying.';
 }
 async function execute(provider, input, cwd, signal) {
   if (!Object.hasOwn(options,provider)) throw Error('Unknown runner');
@@ -145,30 +189,20 @@ async function execute(provider, input, cwd, signal) {
       if (output.length+data.length>65536) stop('Runner output exceeded the limit.');
       else output+=data;
     });
-    let hint='';
+    let diagnostic='';
     child.stderr.setEncoding('utf8');
-    child.stderr.on('data',chunk=>{
-      // Convert common failures to fixed messages. Never log provider output.
-      if (/usage limit|rate limit|out of credits|quota exceeded|429 Too Many Requests/i.test(chunk))
-        hint='Provider limit reached. Check your plan or wait for the reset.';
-      else if (!hint && /not logged in|login required|authentication failed|invalid token|401 Unauthorized/i.test(chunk))
-        hint='Sign in again under Agents & limits.';
-      else if (!hint && /unrecognized option|unexpected argument|unknown option/i.test(chunk))
-        hint='This CLI version does not support a required option. Check for an update.';
-      else if (!hint && /network error|connection refused|error sending request|failed to connect/i.test(chunk))
-        hint='Connection failed. Check network access before retrying.';
-    });
+    child.stderr.on('data',chunk=>{ diagnostic=(diagnostic+chunk).slice(-8192); });
     child.stdin.on('error',()=>{});
     child.once('error',()=>stop('Could not start runner.'));
     child.once('close',code=>{
       clearTimeout(timer); clearTimeout(kill);
       signal.removeEventListener('abort',cancel);
       if (failure) return reject(failure);
-      if (code || code===null || !output.trim()) return reject(Error(hint||'Runner failed. Check sign-in, quota and connection before retrying.'));
+      if (code || code===null || !output.trim()) return reject(runnerError(provider,diagnostic+'\n'+output,code));
       resolve(output);
     });
     if (signal.aborted) cancel();
     else child.stdin.end(input);
   });
 }
-module.exports={probe,prompt,answer,execute,setupPlan};
+module.exports={probe,prompt,answer,execute,setupPlan,runnerError};
