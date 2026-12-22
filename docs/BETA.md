@@ -18,11 +18,21 @@ The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in 
 
 ### A first task
 
-1. Paste the useful part of a chat, pick a source and press Cmd+Return. An unambiguous project name selects a folder. Check the suggested project before delegating. Cmd+K searches saved work. Use the plus beside Projects for another local folder.
+1. In **Today**, paste the useful part of a chat and pick a source. Daily previews the matching project and available pin count locally. Ambiguous names go to Inbox. Choose another project if needed. Use **Capture** (Cmd+Return) to save or **Delegate…** to save and preview a brief. Cmd+K searches saved work. Use the plus beside Projects for another local folder.
 2. Open a card. Set an objective and acceptance criteria with Edit. Pin decisions you want other tasks in this project to use. New briefs include up to four recent pins of 800 characters each. Completed cards drop out of memory. A registered project can preview and attach a snapshot of its current handoff and recent receipts.
-3. For a manual handoff, choose Copy handoff. Paste the brief into the selected tool. Copy & track marks it as handed off. The Cursor shortcut opens /Applications/Cursor.app on the selected folder and puts the brief on the clipboard. Add result brings a reply back for review. Daily does not scrape, sync or send messages into existing chats.
+3. For a manual handoff, choose **Hand off…**. **Copy only** leaves the task unchanged. **Copy & track** marks it as handed off. **Copy & open** also opens ChatGPT, Claude or Grok in your browser, or the selected folder in Cursor. For OMP, copy into your existing session. Paste the brief yourself. **Add result** brings a reply back for review. Daily does not scrape, sync or send messages into existing chats.
 4. For an internal draft, choose Review brief & delegate. Check the information and both providers before starting. The writer and reviewer run in separate sessions and can use the same account. The reviewer must return evidence. The coordinator can request one revision. A successful review still requires an owner decision to mark the task complete.
-5. Use Needs you for reviews and failures. Owner brief summarizes up to eight decisions and 25 projects. It contains cross-project excerpts. Review it before copying. Old floor alerts are read-only. Resolve them in the original workspace.
+5. Navigator in **Today** puts reviews and blockers first. Select a task to open details and press Esc to return. **Needs you** lists all reviews and failures. **Owner brief** summarizes up to eight decisions and 25 projects. It contains cross-project excerpts. Review it before copying. Old floor alerts are read-only. Resolve them in the original workspace.
+
+### Connect agents
+
+Click the agent in the bottom bar. **Install** opens the tool's setup guide when its CLI is missing. **Sign in** and **Set up** open a bundled launcher in Terminal, separate from your project. Keep login codes in the provider's flow.
+
+- **Codex** runs `codex login`. Choose ChatGPT sign-in.
+- **Claude Code** runs `claude auth login --claudeai`. Complete the browser prompt.
+- **OMP** opens a restricted interactive session. Enter `/login` to connect a provider and `/model` to check the selected model. Daily can verify CLI compatibility but cannot confirm the active OMP account.
+
+Daily checks again when you return. If setup is still in progress, choose **Agents & limits → Recheck agents** when it finishes. The workspace shortcuts open ChatGPT, Claude, Grok or Cursor without copying a brief. Browser sign-in and CLI sign-in are separate.
 
 ### Resources and trust
 
