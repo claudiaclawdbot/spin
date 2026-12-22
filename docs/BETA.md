@@ -4,6 +4,40 @@ Use a separate checkout and a fresh org. Keep the installed app and its global s
 
 [Change history](../CHANGELOG.md) · [Draft PR #4](https://github.com/claudiaclawdbot/spin/pull/4)
 
+## SPIN Daily on Mac
+
+Daily is the 5.0 Beta 1 companion window. It runs alongside the 4.1 app. Build it on macOS 14 or later with the Apple command line tools and Node.js 22 or newer in /usr/local/bin or /opt/homebrew/bin.
+
+```sh
+node --test tests/daily.test.js
+bash scripts/build-daily.sh --test
+open 'dist/SPIN Daily.app'
+```
+
+The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in [beta validation](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml) also builds the app. This is an ad-hoc signed development build. It has no Apple notarization or automatic updates. To keep it, copy SPIN Daily.app into your personal Applications folder. Leave SPIN.app in place.
+
+### A first task
+
+1. Paste the useful part of a chat, pick a source and press Cmd+Return. An unambiguous project name selects a folder. Check the suggested project before delegating. Cmd+K searches saved work. Use the plus beside Projects for another local folder.
+2. Open a card. Set an objective and acceptance criteria with Edit. Pin decisions you want other tasks in this project to use. New briefs include up to four recent pins of 800 characters each. Completed cards drop out of memory. A registered project can preview and attach a snapshot of its current handoff and recent receipts.
+3. For a manual handoff, choose Copy handoff. Paste the brief into the selected tool. Copy & track marks it as handed off. The Cursor shortcut opens /Applications/Cursor.app on the selected folder and puts the brief on the clipboard. Add result brings a reply back for review. Daily does not scrape, sync or send messages into existing chats.
+4. For an internal draft, choose Review brief & delegate. Check the information and both providers before starting. The writer and reviewer run in separate sessions and can use the same account. The reviewer must return evidence. The coordinator can request one revision. A successful review still requires an owner decision to mark the task complete.
+5. Use Needs you for reviews and failures. Owner brief summarizes up to eight decisions and 25 projects. It contains cross-project excerpts. Review it before copying. Old floor alerts are read-only. Resolve them in the original workspace.
+
+### Resources and trust
+
+The app checks installed CLIs. OMP runs first in the selector when compatible. The source checkout can use its isolated OMP profile. The standalone window discovers the installed SPIN OMP or a local OMP binary. The 19.8.6 npm compatibility check below does not change the version in SPIN.app. Codex uses the ChatGPT app CLI when present and checks for ChatGPT login. Claude Code needs a local sign-in. Open Agents & limits to inspect versions or recheck after sign-in.
+
+Capturing, searching and preparing a handoff do not start a model. A complete review takes two to four CLI starts. The default limit is eight per local calendar day, including failed starts. Zero disables new model runs. The counter cannot measure tokens, provider retries, dollar charges or subscription balances. OMP can use its configured routing. Verify the model, accounts and billing before use. Daily never silently retries a failed command with a different CLI.
+
+Only one worker runs at once. Pause stops the next step. Stop cancels the selected task. Each step times out after five minutes. Closing the window stops the coordinator. Interrupted or queued work becomes blocked on the next launch and requires an explicit restart. Internal draft sessions use a separate working directory. OMP and Claude disable tools, while Codex uses its read-only sandbox. The CLIs run as the current user. Do not rely on prompts or project scoping for OS isolation. Provider configuration and account access stay with the local CLIs.
+
+### Storage and rollback
+
+The native window speaks JSON lines to `scripts/org daily` on a private pipe. There is no HTTP listener. Local state lives under `~/Library/Application Support/SPIN Daily`. The app locks the profile, writes daily.json atomically and keeps step receipts in org/jobs. Text is stored locally in plain form, including completed work. Keep secrets out of captures. The installed SPIN registry supplies existing repositories and floor summaries. Daily does not write to that registry or to those repositories.
+
+Quit Daily before backing up the whole profile or restoring a copy. Keep the original until you have verified the restored work. To roll back, quit Daily and reopen the original SPIN application. Developers can set SPIN_DAILY_HOME to an empty private folder for isolated tests. The native smoke test opens a temporary profile and verifies that the window receives coordinator state. The offline tests use deterministic workers. Live provider behavior, notarization and migrations still need validation before a general release.
+
 ## Choose a workflow
 
 Use **goals** to track an outcome across several jobs. Use **missions** for an internal draft that needs a second project's review. The two workflows are independent. For an offline demonstration from the checkout, run `node --test tests/mission.test.js`. No provider credentials are needed.
