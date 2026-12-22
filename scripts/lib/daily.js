@@ -55,15 +55,89 @@ function projects(org) {
   } catch { /* Daily also works without a readable installation. */ }
   return list;
 }
-const compact = s => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-function route(text,all) {
-  const key=compact(text);
-  const matches=all.filter(p=>[p.name,p.source].filter(Boolean).some(name=>{
-    const word=compact(name);
-    return word.length>=4 && key.includes(word);
+// Use whole names so a fragment like "alpha" in "alphabet" cannot pull in
+// private project notes. Ignore separators in a name, never between words
+// outside the name. Multiple matching projects require disambiguation.
+const words=s=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
+function matches(text,all) {
+  const tokens=words(text);
+  return all.filter(p=>[p.name,p.source,p.name.replace(/[-_ ](beta|repo)$/i,'')].filter(Boolean).some(name=>{
+    const tag=words(name).join('');
+    return tag.length>=4 && tokens.some((word,i)=>{
+      if (!tag.startsWith(word)) return false;
+      let chunk=word;
+      while(chunk.length<tag.length && ++i<tokens.length) chunk+=tokens[i];
+      return chunk===tag;
+    });
   }));
-  return matches.length===1 ? matches[0].id : '';
 }
+function route(text,all) {
+  const hits=matches(text,all);
+  return hits.length===1 ? hits[0].id : '';
+}
+function analyze(text,all,target) {
+  const hits=matches(text,all);
+  const specific=target && target!=='auto'?all.find(p=>p.id===target):null;
+  const focus=hits.length?hits.map(p=>p.id):specific?[specific.id]:[];
+  const q=words(text).join(' ');
+  const info=q.match(/\b(blocked|blockers?|stuck|needs? (?:me|you|my)|my attention|waiting on me|decisions? pending|needs? review)\b/)?'attention':
+    /\b(changed|updates?|progress|commits?|worked on|finished|completed|shipped|done|latest|happened)\b/.test(q)?'updates':
+    /\b(memory|pinned|decide|decided|decisions?|remember|agreed)\b/.test(q)?'memory':
+    /\b(status|brief|open|waiting|pending|left|outstanding|next|working on|in progress|going on|priorities|to do|todo|catch me up|stand)\b/.test(q)?'overview':'';
+  const question=/^(?:(?:hey |ok |please |so |spin |navigator |can you |could you )*)(?:what|whats|where|how|who|which|anything|any|do i|did we|have we|is there|are there|show|list|summarize|get me|give me|catch me up|remind me)\b/.test(q) ||
+    /^(status|progress|updates|blockers|priorities|next|owner brief|project memory)$/.test(q);
+  if (question && info && text.length<=300 && !text.includes('\n'))
+    return {mode:'answer',info,focus};
+  // Split explicit, independently named requests. Leave mixed comparisons and
+  // unsourced continuations intact for the owner to edit before dispatch.
+  let parts=[text];
+  if(hits.length>1 || /\n\s*(?:[-*•]|\d+[.)])\s/.test(text)){
+    const clauses=text.split(/(\s*\n+\s*|;\s*|(?<=[.!?])\s+|,?\s+(?:and then|and also|and|also|then|plus)\s+|\s+\/\s+|,\s+(?=for\s))/i);
+    const grouped=[];
+    for (let i=0;i<clauses.length;i+=2) {
+      const clause=clauses[i].replace(/^\s*(?:[-*•]|\d+[.)])\s+/,'').trim();
+      if (!clause) continue;
+      const id=route(clause,all);
+      if (id || !grouped.length) grouped.push(clause);
+      else grouped[grouped.length-1]+=clauses[i-1]+clause;
+    }
+    if(grouped.length>1 && grouped.every(part=>route(part,all)) &&
+       grouped.every(part=>words(part).length>=2) &&
+       !/\b(compare|versus|vs|between|both|across|merge|combine|sync)\b/i.test(text))
+      parts=grouped;
+  }
+  check(parts.length<=6,'Plan up to six assignments at once. Split this request into smaller groups.');
+  return {mode:'plan',items:parts.map(part=>({text:part,project:parts.length===1 && target!=='auto' && target!==undefined ? target : route(part,all)}))};
+}
+// A local history lookup can never select a directory supplied by the web view.
+// Return commit subjects only, with no network, diff, hooks or pager.
+async function commits(project) {
+  check(project,'Choose a connected project.');
+  const git=(process.platform==='darwin' ?
+    ['/Library/Developer/CommandLineTools/usr/bin/git','/Applications/Xcode.app/Contents/Developer/usr/bin/git','/opt/homebrew/bin/git'] :
+    ['/usr/bin/git']).find(file=>fs.existsSync(file));
+  const empty=message=>({log:[],message});
+  const denied='Daily cannot read this folder. Reconnect it with + and check Files & Folders in System Settings.';
+  if (!git) return empty('Git was not found. Install the Apple command line tools to see local commits.');
+  try {
+    if(fs.realpathSync(project.dir)!==project.dir) return empty('The folder moved. Reconnect the project with +.');
+    fs.accessSync(project.dir,fs.constants.R_OK|fs.constants.X_OK);
+    if (!fs.existsSync(path.join(project.dir,'.git'))) return empty('No Git repository found. Use + to connect the repository root.');
+    const {stdout}=await require('node:util').promisify(require('node:child_process').execFile)(
+      git,['--no-pager','--no-replace-objects','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false',
+        'log','-n','4','--no-patch','--no-show-signature','--no-decorate','--format=%h · %cs · %s','HEAD','--'],
+      {cwd:project.dir,timeout:4500,maxBuffer:32768,env:{PATH:'/usr/bin:/bin',GIT_CONFIG_NOSYSTEM:'1',
+        GIT_CONFIG_GLOBAL:'/dev/null',GIT_NO_LAZY_FETCH:'1',GIT_ALLOW_PROTOCOL:'',GIT_OPTIONAL_LOCKS:'0',GIT_TERMINAL_PROMPT:'0'}});
+    return {log:stdout.trim().split('\n').filter(Boolean).slice(0,4).map(s=>s.replace(/[\x00-\x1f]/g,' ').slice(0,200))};
+  } catch (e) {
+    if (e.killed) return empty('Reading Git history timed out. Reconnect this folder to confirm access, then Daily will retry.');
+    if (e.code==='ENOENT') return empty('The folder is missing. Reconnect it with +.');
+    if (/bad revision|unknown revision|does not have any commits/i.test(e.stderr||'')) return empty('This repository has no commits on the current branch.');
+    if (['EPERM','EACCES'].includes(e.code)||/permission denied|operation not permitted/i.test(e.stderr||'')) return empty(denied);
+    return empty('Git could not read this checkout. Check folder access and run git log in the project.');
+  }
+}
+const successText='Address the request with concrete next steps. Identify assumptions and anything still unverified.';
 const live=c=>['queued','running'].includes(c.status);
 const fresh=()=>({schema:1,cards:[],folders:[],jobs:[],missions:[],businesses:[],attempts:[],limit:8,paused:false});
 const lanes={'daily-write':{allowed_job_types:['implementation-worker']},'daily-check':{allowed_job_types:['read-only-worker']}};
@@ -80,8 +154,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   const used=()=>state.attempts.filter(a=>a.day===day()).length;
   const current=c=>state.missions.find(m=>m.id===c.mission);
   const job=m=>state.jobs.find(j=>j.id===m.current);
-  const status=()=>({projects:all(),runners,used:used(),limit:state.limit,paused:state.paused,
-    cards:state.cards.map(({packet,previousReturns,...c})=>{
+  const status=()=>({projects:all(),runners,lastTeam:state.lastTeam,used:used(),limit:state.limit,paused:state.paused,
+    cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
       const m=current(c);
       return {...c,phase:m?.status,round:m?.round,draft:m?.draft,feedback:m?.feedback};
     })});
@@ -128,16 +202,80 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       inbox:cards.filter(c=>!c.project).length,needReview:attention.length,
       decisions:attention.slice(0,8).map(detail),totalProjects:projectRows.length,projects:projectRows.slice(0,25)};
   }
+  function capture(text,project,source,extra={}) {
+    const c={id:randomUUID(),text,project,source,status:'open',events:[],success:successText,...extra};
+    log(c,'Captured from '+source);
+    state.cards.unshift(c);
+    return c;
+  }
   function packet(c) {
     const p=all().find(x=>x.id===c.project);
     const memory=c.project ? state.cards.filter(x=>x.id!==c.id && x.project===c.project && x.pin && x.status!=='done')
       .sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,4).map(x=>(x.result||(current(x)?.status==='accepted' && current(x).draft)||x.text).slice(0,800)) : [];
     return {project:p?.name || 'Inbox', objective:c.text, acceptance:c.success, source:c.source,
-      notes:memory, reference:c.reference || undefined, lastReturn:c.result?.slice(0,2500)};
+      notes:memory, reference:c.reference || undefined, lastReturn:(c.result||(current(c)?.status==='accepted' && current(c).draft)||c.prior||undefined)?.slice(0,4096)};
+  }
+  function queue(c,r) {
+    check(c.status!=='done','Reopen this item first.');
+    check(state.limit-used()>=2,'Not enough starts for a writer and reviewer.');
+    for (const k of [r.writer,r.reviewer]) check(runners.some(a=>a.key===k && a.ready),'Check agent availability.');
+    const hits=matches(c.text,all());
+    check(!hits.length || hits.length===1 && hits[0].id===c.project,'Review the project names before delegating.');
+    const next=packet(c);
+    check(JSON.stringify(next)===r.preview,'Context changed. Review the updated brief first.');
+    c.packet=next;
+    c.writer=r.writer; c.reviewer=r.reviewer; c.reason=''; c.status='queued';
+    c.mission=randomUUID();
+    if (!state.businesses.some(b=>b.id===c.id)) missions.business(state,lanes,[c.id,'Internal draft and review'],{delivery:'daily-write',qa:'daily-check'});
+    missions.start(state,lanes,[c.mission,c.text.slice(0,240)],{business:c.id,success:c.success},now());
+    current(c).card=c.id;
+    current(c).briefHash=createHash('sha256').update(r.preview).digest('hex');
+    log(c,'Queued '+r.writer+' and '+r.reviewer);
+    state.lastTeam={writer:r.writer,reviewer:r.reviewer};
+  }
+  function assignments(r) {
+    check(Array.isArray(r.items) && r.items.length>=1 && r.items.length<=6,'Choose one to six tasks.');
+    const seen=new Set();
+    const rows=r.items.map(item=>{
+      const text=value(item.text,24000);
+      const project=item.project;
+      check(typeof project==='string' && (!project || all().some(p=>p.id===project)),'Select a connected project.');
+      const names=matches(text,all());
+      check(names.length<2,'This task names multiple projects. Split it or edit the wording to keep each brief separate.');
+      check(!names.length || names[0].id===project,'The named project and destination differ. Check the task before proceeding.');
+      const key=JSON.stringify([project,text]);
+      check(!seen.has(key),'This plan repeats an assignment. Remove the duplicate.');
+      seen.add(key);
+      const prior=item.parent && find(item.parent);
+      let extra={};
+      if (item.parent) {
+        const last=prior && (prior.result||current(prior)?.draft);
+        check(prior && !live(prior) && last && prior.project===project,'Follow up in the original project.');
+        extra={parent:prior.id,prior:last.slice(0,4096)};
+      }
+      const existing=state.cards.find(c=>c.text===text && c.project===project && c.status!=='done' && c.parent===extra.parent);
+      const source=value(r.source||'Idea',80);
+      return {text,project,source,extra,existing:existing?.id,packet:packet({text,project,source,success:successText,...extra})};
+    });
+    check(rows.reduce((n,i)=>n+i.text.length,0)<=24000,'Use up to 24,000 characters total.');
+    return rows;
+  }
+  function openGroup(group) {
+    check(typeof group==='string' && group.length>0,'Choose a saved plan.');
+    const rows=state.cards.filter(c=>c.group===group && c.status==='open' && !c.pin).sort((a,b)=>a.position-b.position);
+    check(rows.length,'No open tasks in this plan.');
+    return rows;
+  }
+  function checkBudget(n) {
+    const reserved=state.cards.filter(live).length*2;
+    check(state.limit-used()-reserved>=n*2,'Not enough starts remaining. Save the plan or reduce the task count.');
   }
   function command(r) {
     if (r.op==='owner') return ownerBrief();
     if (r.op==='state') return status();
+    if (r.op==='ask') return analyze(value(r.text,24000),all(),r.project);
+    if (r.op==='previewPlan') return r.group?openGroup(r.group).map(c=>({packet:packet(c)})):
+      assignments(r).map(({packet,existing})=>({packet,existing}));
     if (r.op==='suggest') return route(value(r.text,24000),all());
     if (r.op==='refresh') { registered=projects(org); return status(); }
     if (r.op==='history') {
@@ -176,10 +314,35 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         check(!project || all().some(p=>p.id===project),'Unknown project');
         const existing=state.cards.find(c=>c.text===text && c.project===project && c.status!=='done');
         if (existing) return existing.id;
-        const c={id:randomUUID(),text,project,source:value(r.source||'Idea',80),status:'open',events:[],
-          success:'Address the request with concrete next steps. Identify assumptions and anything still unverified.'};
-        log(c,'Captured from '+c.source);
-        state.cards.unshift(c); return c.id;
+        return capture(text,project,value(r.source||'Idea',80)).id;
+      }
+      if (r.op==='commitPlan') {
+        if (r.group) {
+          check(r.action==='start','Choose Start to run saved tasks.');
+          const cards=openGroup(r.group);
+          check(cards.every(c=>c.project && all().some(p=>p.id===c.project)),'Assign each open task to a connected project first.');
+          checkBudget(cards.length);
+          const packets=cards.map(packet);
+          check(JSON.stringify(packets)===r.preview,'Plan changed. Preview it again.');
+          for (const [i,c] of cards.entries()) queue(c,{...r,preview:JSON.stringify(packets[i])});
+          return cards[0].id;
+        }
+        const rows=assignments(r);
+        check(!rows.some(x=>x.existing),'Already saved. Open the existing task instead.');
+        check(['save','start'].includes(r.action),'Choose how to save this plan.');
+        const launch=r.action==='start';
+        if(launch) {
+          checkBudget(rows.length);
+          check(rows.every(i=>i.project),'Choose a project for every task before starting.');
+        }
+        check(JSON.stringify(rows.map(i=>i.packet))===r.preview,'Context changed. Preview the plan again.');
+        const group=randomUUID();
+        const ids=rows.map((i,n)=>{
+          const card=capture(i.text,i.project,i.source,{...i.extra,group,position:n+1});
+          if(launch) queue(card,{writer:r.writer,reviewer:r.reviewer,preview:JSON.stringify(i.packet)});
+          return card.id;
+        });
+        return ids[0];
       }
       const c=find(r.id);
       check(c,'Item no longer exists.');
@@ -192,7 +355,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         case 'update':
           if (r.project!==undefined && r.project!==c.project) {
             check(!r.project || all().some(p=>p.id===r.project),'Unknown project');
-            check(!c.mission && !c.result && !c.reference,'Capture a separate handoff to move reviewed material.');
+            check(!c.mission && !c.result && !c.reference && !c.parent,'Capture a separate handoff to move reviewed material.');
             c.project=r.project; c.pin=false;
           }
           if (c.mission && (r.text!==undefined && r.text!==c.text || r.success!==undefined && r.success!==c.success))
@@ -207,24 +370,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           if (c.result) (c.previousReturns ||= []).push({text:c.result,received:c.updated});
           c.result=value(r.text,24000); c.status='review'; c.reason=''; log(c,'Received handoff'); break;
         case 'handoff':
-          c.status='waiting'; c.reason=''; log(c,'Handed off to '+value(r.to,60)); break;
+          c.status='waiting'; c.reason=''; c.destination=value(r.to,60); log(c,'Handed off to '+c.destination); break;
         case 'close':
           c.status=r.done?'done':'open'; c.reason=''; log(c,r.done?'Completed':'Reopened'); break;
-        case 'run': {
-          check(c.status!=='done','Reopen this item first.');
-          check(used()<state.limit,'Daily start limit reached.');
-          for (const k of [r.writer,r.reviewer]) check(runners.some(a=>a.key===k && a.ready),'Check agent availability.');
-          const next=packet(c);
-          check(JSON.stringify(next)===r.preview,'Context changed. Review the updated brief first.');
-          c.packet=next;
-          c.writer=r.writer; c.reviewer=r.reviewer; c.reason=''; c.status='queued';
-          c.mission=randomUUID();
-          if (!state.businesses.some(b=>b.id===c.id)) missions.business(state,lanes,[c.id,'Internal draft and review'],{delivery:'daily-write',qa:'daily-check'});
-          missions.start(state,lanes,[c.mission,c.text.slice(0,240)],{business:c.id,success:c.success},now());
-          current(c).card=c.id;
-          current(c).briefHash=createHash('sha256').update(r.preview).digest('hex');
-          log(c,'Queued '+r.writer+' and '+r.reviewer); break;
-        }
+        case 'run': checkBudget(1); queue(c,r); break;
         default: throw Error('Unknown command');
       }
       return c.id;
@@ -246,6 +395,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       const request=transaction(()=>{
         const c=find(id), m=current(c), j=job(m);
         if (used()>=state.limit) { block(c,'Daily limit reached before '+j.role+'.'); return; }
+        if (j.role==='delivery' && m.round>1 && used()+state.cards.filter(live).length*2>state.limit) {
+          block(c,'Revision needs two more starts. The daily limit reserves the other queued reviews.');
+          return;
+        }
         j.runner=j.role==='delivery'?c.writer:c.reviewer;
         j.status='running'; j.started_at=now(); c.status='running';
         state.attempts.push({day:day(),job:j.id,runner:j.runner});
@@ -286,6 +439,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   }
   return {
     command, status, close(){ stopped=true; active?.controller.abort(); },
+    commits:id=>commits(all().find(p=>p.id===id)),
     async probe(probe=workers.probe) { runners=await probe(scratch); return status(); }
   };
 }
@@ -309,9 +463,9 @@ function start() {
       check(line.length<200000,'Request too large');
       const r=JSON.parse(line);
       seq=r.seq;
-      const result=r.op==='probe'?await app.probe():app.command(r);
+      const result=r.op==='probe'?await app.probe():r.op==='commits'?await app.commits(r.project):app.command(r);
       send({seq,result});
     } catch (e) { send({seq,error:e.message}); }
   });
 }
-module.exports={session,start,route,projects};
+module.exports={session,start,route,projects,analyze};
