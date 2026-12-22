@@ -187,6 +187,7 @@ function draw(next) {
   const nav=(key,title)=>button('nav',title+`<small>${items(key).length||''}</small>`,key===view?'current':'',key);
   $('nav').innerHTML=Object.entries(labels).map(([key,label])=>nav(key,icon(key)+`<span class="grow">${label}</span>`)).join('');
   $('projects').innerHTML=board.projects.map(p=>nav(p.id,tile(p)+`<span class="grow ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>`)).join('')||button('folder','＋ Connect folder');
+  $('plansButton').textContent=board.savedTeams.length?'My plans · '+board.savedTeams.length+' saved':'My plans';
   const updates=board.navigator.changed;
   $('bottom').innerHTML=button('navigator',icon('spark')+'<span class="grow">Navigator</span><small>'+(board.navigator.thinking?'Busy':updates||'')+'</small>')+button('settings',icon('agents')+'Agents & limits')+button('spin',icon('open')+'Open SPIN floors');
   drawList(); drawSide(); drawDock(); hint();
@@ -391,7 +392,10 @@ function showPlans(){
     return button('group',`<span class="grow"><span class="title">${esc(c.text)}</span>
       <small>${short(c.updated)} · ${cards.length} task${cards.length>1?'s':''} · ${cards.filter(c=>c.status==='done').length} done${n?' · '+n+' need you':''}</small></span>${icon('right')}`,'item',id);
   });
-  modal('My plans',items.join('')||'<p>Describe a goal and choose Ask Navigator. Saved plans and their reports will appear here.</p>');
+  const teams=board.savedTeams.map(t=>`<div class="assignment stack"><small>Saved team · ${esc(project(t.project)?.name||'Disconnected project')} · ${short(t.at)}</small>
+    <b class="copy">${esc(t.text)}</b><small>${t.count} specialists and a lead · ${2*(t.count+1)} starts minimum · No starts reserved</small>
+    <div class="row wrap">${button('resumeTeam','Review team…','primary small',t.id)+button('discardPrompt','Discard…','quiet small',t.id)}</div></div>`);
+  modal('My plans',teams.concat(items).join('')||'<p>Describe a goal and choose Ask Navigator. Saved plans and their reports will appear here.</p>');
 }
 async function briefing(info,focus=[],question=''){
   const scoped=board.projects.filter(p=>focus.includes(p.id));
@@ -514,7 +518,7 @@ function editPlan(){
   modal(team?'Delegate to a team':'Plan with Navigator',`${team?`<div class="focus stack"><b>${esc(project(team.project).name)} · Project lead</b>
     <label>What should the lead deliver?<textarea id="leadObjective" maxlength="600" rows="3">${esc(team.text)}</textarea></label>
     <small>Each specialist sees this objective and its own brief. The lead combines reviewed findings and flags decisions for you.</small></div>`:''}
-    <p>${team?'Edit the specialist tasks below.':plan.note|| (plan.items.length===1?'Check the task and its project.':'I found '+plan.items.length+' assignments. Each project gets its own brief.')} No agent has started.</p>
+    <p>${team?(plan.savedTeam?'Review the saved assignments. The next preview uses current project memory and routing.':'Edit the specialist tasks below.'):plan.note|| (plan.items.length===1?'Check the task and its project.':'I found '+plan.items.length+' assignments. Each project gets its own brief.')} No agent has started.</p>
     ${plan.items.map((item,i)=>`<div class="stack assignment">
       <div class="row between"><b>${team?'Specialist':'Task'} ${i+1}</b><select aria-label="Project ${i+1}" id="project${i}" ${team||item.parent||item.contextRequest||item.transfer?'disabled':''}>${projectOptions()}</select>
       ${plan.items.length>(team?2:1)?button('dropItem','Remove','small accent',i):''}</div>
@@ -553,7 +557,8 @@ async function previewPlan(group){
       <div class="copy box">${esc(human(packet))}</div></details>${issue?'':teamFields(route,i,ready)}</div>`).join('')}
     ${issue?'':filingOption()}
     ${plan.lead&&!issue?'<label class="fileOption" id="leadOption" hidden><input type="checkbox" id="rememberLead"><span>Remember the filed lead result<small>Replace the prior lead note with up to 600 characters for future briefs in this project. Remove it in Brief &amp; delegate.</small></span></label>':''}
-    <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+(plan.lead?'':button('commitPlan','Save plan','quiet grow','save'))}
+    ${plan.lead?'<small>Saving keeps the objective, tasks and source choices on this Mac. Reopen My plans to check fresh briefs and select accounts before starting.</small>':''}
+    <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+button('commitPlan',plan.lead?(plan.savedTeam?'Update saved team':'Save team for later'):'Save plan',plan.lead&&issue?'primary grow':'quiet grow','save')}
       ${issue?button('settings','Agents & limits','primary grow'):button('commitPlan',board.paused?'Queue plan':plan.lead?'Start team':(n===1?'Start review':'Start '+n+' reviews'),'primary grow','start')}</div>`);
   if(!issue)rows.forEach((_,i)=>bindTeam(i,ready));
   if($('leadOption'))$('autoFile').onchange=()=>{$('leadOption').hidden=!$('autoFile').checked;};
@@ -575,11 +580,12 @@ async function commitPlan(key){
   if(saving) return;
   saving=true;
   try {
-    const res=await call('commitPlan',{action:key,group:plan.group,lead:plan.lead,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
+    const res=await call('commitPlan',{action:key,group:plan.group,savedTeam:plan.savedTeam,lead:plan.lead,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
       teams:key==='start'?plan.packets.map((_,i)=>readTeam(i)):undefined,autoFile:$('autoFile')?.checked,rememberLead:$('rememberLead')?.checked});
     if($('capture').value===plan.original) {$('capture').value='';$('source').value='Idea';}
     $('modal').close();
     board=res; navigate('today');
+    if(plan.lead&&key==='save'){plan=null;showPlans();return toast('Team saved · No starts used');}
     const c=board.cards.find(c=>c.id===res.selected);
     if(plan.items.length===1||plan.lead) inspect(c.id);
     else if(key==='save') showPlan(c.group);
@@ -915,6 +921,22 @@ async function action(op,key) {
     case 'group':return showPlan(key);
     case 'openPlan':return previewPlan(key);
     case 'plans':return showPlans();
+    case 'resumeTeam':case 'resumeDetached':{
+      try {
+        plan=await call('savedTeam',{id:key,detach:op==='resumeDetached'});
+      } catch(e) {
+        if(op==='resumeDetached'||e.message.includes('original project')||e.message.includes('Saved team changed'))throw e;
+        return modal('Source unavailable',`<p>${esc(e.message)}</p><p>Open the tasks without their selected documents and project report? Your saved team stays intact until you save or start.</p>
+          <div class="row wrap">${button('plans','Back','quiet')+button('resumeDetached','Open without sources','primary grow',key)}</div>`);
+      }
+      plan.original=null;
+      return editPlan();
+    }
+    case 'discardPrompt':
+      return modal('Discard saved team?',`<p>${esc(board.savedTeams.find(t=>t.id===key)?.text)}</p><p>This removes the saved assignments from My plans. Other work stays in place.</p>
+        <div class="row wrap">${button('plans','Keep','quiet')+button('discardTeam','Discard team','danger',key)}</div>`);
+    case 'discardTeam':
+      draw(await call('discardTeam',{id:key}));return showPlans();
     case 'jump':$('modal').close();return inspect(key);
     case 'follow':return beginPlan([{project:c.project,text:'',parent:id}],false);
     case 'editPlan':return editPlan();

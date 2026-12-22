@@ -88,6 +88,8 @@ Daily checks again when you return. If setup is still in progress, choose **Agen
 4. Passing specialist reports are filed after the receipts and current brief match. The lead gets the project objective, its previewed notes and at most 160 characters of each assignment plus 800 characters of its answer. Navigator keeps specialist answers out of project summaries. The final draft goes to **Needs you** unless you chose automatic filing.
 5. Use **Plan report** to inspect a blocker. Fix or rerun the affected specialist and mark a verified result complete before choosing **Review lead brief**. Changed context or missing evidence stops automatic delivery. **Stop team** cancels outstanding specialist work. Restarting the app never restarts an interrupted team.
 
+**Save team for later** is available even with zero starts left. Find saved teams under **Today → My plans**. Daily saves the objective, assignments and document choices. Reopening refreshes project sources. Review the new preview and choose accounts before starting. A failed start check preserves the saved team. A successful start replaces it with a plan report. Saving never schedules an automatic launch.
+
 To give the next team a starting point, enable automatic filing and **Remember the filed lead result** on the team preview. Alternatively, mark a reviewed lead result complete and choose **Use lead result in future briefs…**. New worker briefs in this project include up to 600 characters from one verified lead result. A new selection replaces the prior note. **Brief & delegate** shows the excerpt and its source. **Remove from briefs** leaves the original report and previous task snapshots intact.
 
 ### Task routing
@@ -126,7 +128,7 @@ Only one worker runs at once. Pause stops the next step. Stop cancels the select
 
 ### Storage and rollback
 
-The native window speaks JSON lines to `scripts/org daily` on a private pipe. There is no HTTP listener. Local state lives under `~/Library/Application Support/SPIN Daily`. The app locks the profile, writes daily.json atomically and keeps step receipts in org/jobs. Text is stored locally in plain form, including completed work. Keep secrets out of captures. The installed SPIN registry supplies existing repositories and floor summaries. Daily does not write to that registry or to those repositories.
+The native window speaks JSON lines to `scripts/org daily` on a private pipe. There is no HTTP listener. Local state lives under `~/Library/Application Support/SPIN Daily`. The app locks the profile, writes daily.json atomically and keeps step receipts in org/jobs. Text is stored locally in plain form, including completed work. Keep secrets out of captures. The installed SPIN registry supplies existing repositories and floor summaries. Daily leaves the registry unchanged. Creating a reviewed local branch writes Git objects and a new branch reference in the chosen repository. The current files, index and checked-out branch stay in place. An explicit floor request writes to the installed queue.
 
 Quit Daily before backing up the whole profile or restoring a copy. Keep the original until you have verified the restored work. To roll back, quit Daily and reopen the original SPIN application. Developers can set SPIN_DAILY_HOME to an empty private folder for isolated tests. The native smoke test opens a temporary profile and verifies that the window receives coordinator state. The offline tests use deterministic workers. Live provider behavior, notarization and migrations still need validation before a general release.
 

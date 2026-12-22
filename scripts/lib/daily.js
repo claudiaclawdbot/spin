@@ -197,6 +197,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     for(const a of state.attempts)if(a.day===today)providerStarts[a.runner]=(providerStarts[a.runner]||0)+1;
     return {projects:all(),runners,providerStarts,routing:policy(),projectTeams:state.projectTeams||{},holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
       navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
+      savedTeams:(state.savedTeams||[]).map(({id,lead,items,at})=>({id,...lead,at,count:items.length})),
       cards:state.cards.map(({packet,previousReturns,prior,change,...c})=>{
         const m=byId.get(c.mission);
         const file=change?{file:change.file,base:change.base}:undefined;
@@ -568,10 +569,27 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       } catch(e) { block(lead,e.message); }
     }
   }
+  // Save objectives and reference selectors only. Reopening a plan refreshes
+  // its sources and routing, and requires a new preview before any dispatch.
+  function savedTeam(id) {
+    const entry=state.savedTeams?.find(t=>t.id===id);
+    check(entry,'Saved team changed. Reopen My plans.');
+    const p=projectFor(entry.lead.project);
+    check(p&&entry.root===digest(p.dir),'Reconnect the original project to use this team.');
+    return entry;
+  }
   function command(r) {
     if(r.op==='priorities')return priorities(r.project);
     if (r.op==='requestReport') return requestReport(r);
-    if (['advicePreview','previewPlan','commitPlan','previewChange','startChange','deliverChange'].includes(r.op)) registered=projects(org);
+    if (['advicePreview','previewPlan','commitPlan','savedTeam','previewChange','startChange','deliverChange'].includes(r.op)) registered=projects(org);
+    if(r.op==='savedTeam'){
+      const {lead,items,id}=savedTeam(r.id),project=lead.project;
+      return {lead:{...lead},savedTeam:id,items:items.map(({text,keys})=>{
+        if(!keys||r.detach===true)return {text,project};
+        const {version}=department(project,keys);
+        return {text,project,contextRequest:{project,keys:[...keys],version}};
+      })};
+    }
     if(r.op==='previewChange'){
       const c=proposedChange(r),brief=packet(c);
       return {packet:brief,route:recommend({...brief,objective:'Code change '+brief.objective},c.project)};
@@ -688,8 +706,18 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         queue(card,r);
         return card.id;
       }
+      if(r.op==='discardTeam'){
+        check(state.savedTeams?.some(t=>t.id===r.id),'Saved team changed. Reopen My plans.');
+        state.savedTeams=state.savedTeams.filter(t=>t.id!==r.id);
+        return;
+      }
       if (r.op==='commitPlan') {
-        check(!r.lead||(!r.group&&r.action==='start'),'Start a project team from its preview.');
+        check(!r.lead||!r.group,'Open the saved team separately from an active group.');
+        if(r.savedTeam){
+          check(r.lead&&savedTeam(r.savedTeam).lead.project===r.lead.project,'Keep the team in its original project.');
+          // A stale preview or failed launch rolls this removal back with the transaction.
+          state.savedTeams=state.savedTeams.filter(t=>t.id!==r.savedTeam);
+        }
         const assignment=(i,n,packet)=>{
           if(r.teams!==undefined) check(Array.isArray(r.teams)&&r.teams.length===n&&r.teams[i],'Review the team for every task.');
           const {writer,reviewer,fallback}=r.teams?.[i]||r;
@@ -714,6 +742,12 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           check(rows.every(i=>i.project),'Choose a project for every task before starting.');
         }
         check(JSON.stringify(rows.map(i=>i.packet))===r.preview,'Context changed. Preview the plan again.');
+        if(r.lead&&!launch){
+          const {project,text}=rows.at(-1);
+          const items=rows.slice(0,-1).map((row,i)=>({text:row.text,keys:r.items[i].contextRequest?.keys?.slice()}));
+          (state.savedTeams||=[]).unshift({id:randomUUID(),lead:{project,text},items,at:now(),root:digest(projectFor(project).dir)});
+          return;
+        }
         const group=randomUUID();
         let lead;
         if(r.lead) {

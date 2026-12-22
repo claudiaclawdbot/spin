@@ -8,6 +8,8 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50015** saves project teams under **My plans** even when you have no starts left. Reopen one to refresh sources and check the team before dispatch.
+
 - **Build 50014** lets a project team carry one reviewed lead excerpt into later briefs. Use **Brief & delegate** to inspect or remove it. The note stays within that project.
 - Propose one text edit from a project or a completed result. Two separate accounts draft and review it. Daily can commit the verified change to a new local branch while preserving the checkout and staged work.
 - Recover a verified draft after a reviewer interruption. Ask Navigator to open a named project in Cursor or show it in Finder without starting a model.

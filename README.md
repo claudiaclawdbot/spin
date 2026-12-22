@@ -24,7 +24,7 @@ Open **Navigator** to see what changed across projects. Each row leads to a date
 
 Choose **Brief & delegate** to add up to two project documents to an assignment. To share a finding across projects, select one passage from an approved result. The receiving agent gets its own project notes and the passage you selected. [How to delegate with context](docs/BETA.md#brief-and-delegate).
 
-Use **Delegate to a team…** to give two or three specialists separate briefs. A project lead combines their reviewed findings. You can remember up to 600 characters from the lead for future briefs in that project.
+Use **Delegate to a team…** to give two or three specialists separate briefs. A project lead combines their reviewed findings. You can remember up to 600 characters from the lead for future briefs in that project. Short on starts? Choose **Save team for later** and reopen it under **My plans**.
 
 **Propose a file change…** turns a small, scoped request into a reviewed change on a new local Git branch. You select the file and see what the two accounts will receive. Daily leaves the checkout and staged edits alone. [How local changes work](docs/BETA.md#review-a-file-change).
 
