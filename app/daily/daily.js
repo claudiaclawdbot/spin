@@ -24,7 +24,8 @@ const button=(op,label,cls='',data='')=>`<button class="${cls}" data-act="${op}"
 const names={omp:'OMP',codex:'Codex',claude:'Claude Code',grok:'Grok Build'};
 const labels={today:'Today',inbox:'All work',review:'Needs you',waiting:'In progress',done:'Completed'};
 const stages={open:'Open',blocked:'Blocked',queued:'Queued',running:'Running',review:'Review',waiting:'Handed off',done:'Done'};
-const badge=c=>`<span class="pill ${c.status}">${c.status==='done'&&c.filed?'Filed':c.status==='running'?(c.phase==='qa'?'Reviewing':'Drafting'):stages[c.status]}</span>`;
+const waitingTeam=c=>c?.subtasks&&!c.mission&&c.status==='waiting';
+const badge=c=>`<span class="pill ${c.status}">${waitingTeam(c)?'With team':c.status==='done'&&c.filed?'Filed':c.status==='running'?(c.phase==='qa'?'Reviewing':'Drafting'):stages[c.status]}</span>`;
 const panelHeader=(label,action='dismiss')=>`<div class="panelHead"><h2>${label}</h2>${button(action,icon('close')+'<span hidden>Close</span>')}</div>`;
 const short=d=>new Date(d).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 let seq=0,view='today',selected='',board,toastTimer,prepared;
@@ -73,19 +74,19 @@ function tile(p){
 }
 let projectOpen=false, routeTimer, routeID=0, setupKey='', checking, saving=false;
 const signed=a=>a.ready&&a.key!=='omp';
-const agentAction=a=>!a.installed?'Install':a.detail?.startsWith('CLI check')?'Recheck':a.key==='omp'?'Set up':a.ready?'Account':'Sign in';
+const agentAction=a=>!a.installed?'Install':a.linked&&!a.ready||a.detail?.startsWith('CLI check')?'Recheck':a.key==='omp'?'Set up':a.ready?'Account':'Sign in';
 const usageButton=key=>['claude','codex','grok'].includes(key)?button('service','Check usage '+icon('open'),'accent small','usage-'+key):'';
 const dot=a=>`<i class="dot ${signed(a)?'on':a.installed?(a.key==='omp'?'check':'off'):''}" aria-hidden="true"></i>`;
 function connectionRows(){
   return board.runners.map(a=>`<div class="row agent">${dot(a)}<div class="grow">
     <strong>${names[a.key]}</strong> <small>${esc(a.detail)} ${a.version?' · '+esc(a.version):''} · ${board.providerStarts[a.key]||0} starts</small>
     ${board.holds[a.key]?'<small class="danger">'+esc(board.holds[a.key].message)+'</small>'+button('releaseHold','Allow again after reset','quiet small',a.key):''}</div>
-    ${signed(a)?usageButton(a.key):''}${button('connect',signed(a)?'Sign in again':agentAction(a),'quiet small',a.key)}</div>`).join('')||'<p>Checking installed agents…</p>';
+    ${signed(a)||a.linked?usageButton(a.key):''}${button(a.linked&&!a.ready?'relink':'connect',signed(a)||a.linked?'Sign in again':agentAction(a),'quiet small',a.key)}</div>`).join('')||'<p>Checking installed agents…</p>';
 }
 function drawDock(){
   $('agents').innerHTML=board.runners.map(a=>{
-    const status=board.holds[a.key]?'On hold':a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
-    return button(signed(a)||board.holds[a.key]||a.key==='omp'&&!board.routing.allowOMP?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
+    const status=board.holds[a.key]?'On hold':a.linked&&!a.ready?'Check plan':a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
+    return button(signed(a)||a.linked||board.holds[a.key]||a.key==='omp'&&!board.routing.allowOMP?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
   }).join('')||button('settings','Checking agents…');
   const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
   $('queue').innerHTML=button('settings',`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
@@ -96,7 +97,7 @@ function optionsPanel(){
   modal('Agents & limits',`<div id="connections">${connectionRows()}</div>
     <div class="row between wrap"><small>${board.routing.allowOMP?'Manual OMP enabled':'Signed-in accounts only'} · ${board.routing.handoff?'Suggest backup':'Stop on limits'}</small>${button('routing','Task routing…','primary small')}</div>
     ${board.providerStarts.floor?'<small>'+board.providerStarts.floor+' floor requests today. Further floor activity is counted separately.</small>':''}
-    <div class="box" id="setupNote">${setupKey?setupText(setupKey):'Sign-in opens the provider’s own CLI in Terminal. Check plan usage and extra credits with the provider.'}</div>
+    <div class="box" id="setupNote">${setupKey?setupText(setupKey):'Grok Build uses cursor-agent. A saved login alone does not confirm Pro or model access. Keep additional usage off with each provider.'}</div>
     <div class="row between"><h3>Open a workspace</h3>${button('recheck',icon('refresh')+' Recheck agents','accent small')}</div>
     <div class="row wrap">${['ChatGPT','Claude','Cursor','Grok'].map(key=>button('launch',(key==='Cursor'?'Grok Build / Cursor':key==='Grok'?'Grok web':key)+icon('open'),'quiet grow',key)).join('')}</div>
     <p>These shortcuts open the app or website without sending a brief. Signing in to a website does not connect its CLI.</p>
@@ -106,7 +107,7 @@ function optionsPanel(){
     ${button('setLimit','Save limit','primary')}`);
 }
 function setupText(key){
-  if(key==='grok')return 'Complete the Grok browser login for Daily’s separate CLI profile. Desktop sign-in is separate. Recheck agents after returning.';
+  if(key==='grok')return 'Use the same account as Grok Build when cursor-agent opens your browser. Keep additional usage off. Recheck agents after returning.';
   return key==='omp'?'In OMP, enter /login to connect a provider, then /model to choose a model. Daily can check the CLI but cannot verify which account OMP will use.':
     'Finish '+names[key]+' sign-in in Terminal and your browser. Return here to recheck. Never paste a login code into Daily.';
 }
@@ -195,6 +196,7 @@ function nextAction(c){
   const p=project(c.project);
   const [label,op,desc]=c.status==='review'?['Review result','select',c.result||c.feedback||c.draft]:
     c.status==='blocked'?['Resolve blocker','select',c.reason]:
+    waitingTeam(c)?['View team','groupFor','The project lead is waiting for reviewed specialist reports.']:
     c.status==='waiting'?['Add result','quickReturn','Bring back the reply from '+(c.destination||'your other tool')+' for review.']:
     active(c)?['View run','select',board.paused?'Queue paused. Resume below to continue.':c.phase==='qa'?'The reviewer is checking the draft.':'Follow this run or stop it.']:
     ['Delegate…','quickBrief','Check the brief and choose a writer and reviewer.'];
@@ -252,11 +254,15 @@ function drawSide(){
       ${c.feedback?`<p class="copy"><b>Review${c.reviewRound?' · Round '+c.reviewRound:''}</b><br>${esc(c.feedback)}</p>`:''}
       ${c.status==='blocked'&&c.draft&&!c.result?button('correct','Edit draft locally','primary full'):''}
       ${c.group?button('group','Plan report','quiet full',c.group):''}
+      ${c.leadId?button('jump','View project lead','accent small',c.leadId):''}
+      ${c.subtasks?'<small>'+c.subtasks.filter(id=>board.cards.find(x=>x.id===id)?.filed).length+' of '+c.subtasks.length+' specialist reports filed</small>':''}
       ${c.parent?button('jump','View previous task','accent small',c.parent):''}
       ${!active(c)&&outputOf(c)?button('follow','Follow up…','quiet full'):''}
       ${!active(c)&&c.project&&board.projects.length>1&&(c.result?c.status==='done':c.phase==='accepted')?
         button('transfer','Pass an excerpt to another project…','quiet full'):''}
-      ${active(c)?button('stop','Stop run','danger'):c.status==='done'?button('close','Reopen','quiet'):`
+      ${waitingTeam(c)?button('stop','Stop team','danger'):c.leadId&&waitingTeam(board.cards.find(x=>x.id===c.leadId))&&!active(c)?'<small>Report queued for the project lead.</small>':
+        c.subtasks&&!c.mission&&c.status!=='done'?button('prepare','Review lead brief','primary full')+button('close','Close this plan','quiet'):
+        active(c)?button('stop','Stop run','danger'):c.status==='done'?button('close','Reopen','quiet'):`
       ${c.status==='review'?button('close',icon('done')+' Mark complete','primary full'):''}
       ${button('prepare',icon('spark')+' Review brief & delegate',c.status==='open'?'primary full':'quiet full')}
       <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('return','Add result',c.status==='waiting'?'primary grow':'quiet grow')}</div>
@@ -272,7 +278,7 @@ function drawSide(){
     <div class="focus stack"><h2 class="copy">${esc(p.name)}</h2>
     <p>${list.length} active · ${list.filter(needs).length} need review</p>
     <small class="copy">${esc(p.dir)}</small></div>
-    ${button('department','Brief & delegate','primary',p.id)+button('direction','Project goal…','quiet',p.id)}
+    ${button('department','Brief & delegate','primary',p.id)+button('projectTeam','Project routing…','quiet',p.id)+button('direction','Project goal…','quiet',p.id)}
     ${p.source?`<div class="section stack"><h3>Installed SPIN floor</h3>
       <p>${p.running} queued or running · ${p.attention} unresolved alerts, including older jobs.</p>
       ${button('floor','View handoff & receipts','quiet',p.id)}</div>`:''}
@@ -403,25 +409,28 @@ const filingOption=()=>`<label class="fileOption"><input type="checkbox" id="aut
   <small>Moves verified drafts to Completed. A handoff to the same account for both roles stays in review.</small></span></label>`;
 const accountKeys=['codex','claude','grok'];
 const choice=(value,label,selected)=>`<option value="${esc(value)}" ${selected===value?'selected':''}>${esc(label)}</option>`;
-function routingPanel(){
-  const p=board.routing;
-  const select=(key,label)=>`<label>${label}<select id="pref-${key}">${key==='review'?choice('other','Another account',p[key]):''}${accountKeys.map(k=>choice(k,names[k],p[key])).join('')}</select></label>`;
-  modal('Task routing',`<p>Navigator reads each task locally. Review the actual team before starting. Sign-in checks cannot measure remaining quota or stop provider overages.</p>
+function routingPanel(projectId=''){
+  const local=!!projectId,p=local?(board.projectTeams[projectId]||{}):board.routing;
+  const inherit=k=>local?choice('','Default · '+(names[board.routing[k]]||'Another account'),p[k]||''):'';
+  const select=(key,label)=>`<label>${label}<select id="pref-${key}">${inherit(key)}${key==='review'?choice('other','Another account',p[key]):''}${accountKeys.map(k=>choice(k,names[k],p[key])).join('')}</select></label>`;
+  modal(local?'Project routing':'Task routing',`${local?'<div class="box"><b>'+esc(project(projectId).name)+'</b><p>Only this project uses these preferences. Choose Default to follow the workspace.</p></div>':''}<p>Navigator reads each task locally. Review the actual team before starting. Sign-in checks cannot measure remaining quota or stop provider overages.</p>
     <div class="roleGrid">${select('engineering','Code & engineering')+select('writing','Writing & messages')+select('general','Planning & analysis')+select('review','Preferred reviewer')}</div>
-    ${select('advisor','Navigator advisor · optional, runs only when asked')}
+    <div class="roleGrid">${select('lead','Project lead')+select('advisor','Navigator advisor')}</div>
+    ${local?'<small>The project inherits your workspace limits and backup settings. The advisor runs only when asked.</small>':`
     <label class="fileOption"><input type="checkbox" id="pref-handoff" ${p.handoff?'checked':''}><span>Suggest the other account as backup
     <small>Preselect a one-time switch on a usage limit for two signed-in accounts. You can change it before each start. Failed attempts count.</small></span></label>
     <label class="fileOption"><input type="checkbox" id="pref-omp" ${p.allowOMP?'checked':''}><span>Allow manual OMP selection & floor reports
     <small>Uses OMP’s own provider and billing settings. API charges are possible. Never used as a backup.</small></span></label>
     <div class="box"><b>Computer use</b><p>Navigator prepares a handoff to Grok Build in the editor. You decide what to send and control the screen session.</p></div>
-    <div class="row wrap actions">${button('settings','Back','quiet')+button('saveRouting','Save routing','primary grow')}</div>`);
+    `}
+    <div class="row wrap actions">${(local?button('department','Back','quiet',projectId):button('settings','Back','quiet'))+button('saveRouting','Save routing','primary grow',projectId)}</div>`);
 }
 function teamFields(route,i,ready){
   if(route.manual)return '<p class="box">Computer use needs a Grok Build handoff. Save this task, then choose Hand off…</p>';
   if(!ready.length)return '';
   const select=(role,title)=>`<label>${title}<select id="${role}-${i}">${route[role]?'':choice('','Select account','')}${ready.map(a=>choice(a.key,names[a.key],route[role])).join('')}</select></label>`;
   return `<div class="team"><small>${esc(route.label)}${route.writer&&route.writer!==route.preferred?' · '+esc(names[route.preferred])+' unavailable':''}</small>
-    <div class="roleGrid">${select('writer','Writer')+select('reviewer','Reviewer')}</div>
+    <div class="roleGrid">${select('writer',route.kind==='lead'?'Project lead':'Writer')+select('reviewer','Reviewer')}</div>
     <label>On a usage limit<select id="fallback-${i}"></select></label>
     <small id="routeWarning-${i}"></small></div>`;
 }
@@ -443,7 +452,7 @@ function bindTeam(i,ready) {
     const warn=()=>{
       const notes=[];
       if(omp)notes.push('OMP can use an API account. Verify its configuration first.');
-      if([w.value,r.value,f.value].includes('grok'))notes.push('Grok CLI can retain session history. Text only.');
+      if([w.value,r.value,f.value].includes('grok'))notes.push('Cursor Pro · '+ready.find(a=>a.key==='grok')?.model+'. Text only. Cursor may retain history. Keep additional usage off.');
       if(f.value)notes.push('One switch per task. The backup receives the brief and any draft or feedback. Allow one extra start if a call fails.');
       else if(!omp)notes.push('A limit pauses affected work until you choose how to resume.');
       $('routeWarning-'+i).textContent=notes.join(' ');
@@ -454,45 +463,61 @@ function bindTeam(i,ready) {
   update(true);
 }
 function collectPlan(){
+  if(plan.lead)plan.lead.text=$('leadObjective').value;
   plan.items=plan.items.map((item,i)=>({...item,text:$('task'+i).value,project:$('project'+i).value}));
 }
 function editPlan(){
-  modal('Plan with Navigator',`<p>${plan.note|| (plan.items.length===1?'Check the task and its project.':'I found '+plan.items.length+' assignments. Each project gets its own brief.')} No agent has started.</p>
+  const team=plan.lead;
+  modal(team?'Delegate to a team':'Plan with Navigator',`${team?`<div class="focus stack"><b>${esc(project(team.project).name)} · Project lead</b>
+    <label>What should the lead deliver?<textarea id="leadObjective" maxlength="600" rows="3">${esc(team.text)}</textarea></label>
+    <small>Each specialist sees this objective and its own brief. The lead combines reviewed findings and flags decisions for you.</small></div>`:''}
+    <p>${team?'Edit the specialist tasks below.':plan.note|| (plan.items.length===1?'Check the task and its project.':'I found '+plan.items.length+' assignments. Each project gets its own brief.')} No agent has started.</p>
     ${plan.items.map((item,i)=>`<div class="stack assignment">
-      <div class="row between"><b>Task ${i+1}</b><select aria-label="Project ${i+1}" id="project${i}" ${item.parent||item.contextRequest||item.transfer?'disabled':''}>${projectOptions()}</select>
-      ${plan.items.length>1?button('dropItem','Remove','small accent',i):''}</div>
+      <div class="row between"><b>${team?'Specialist':'Task'} ${i+1}</b><select aria-label="Project ${i+1}" id="project${i}" ${team||item.parent||item.contextRequest||item.transfer?'disabled':''}>${projectOptions()}</select>
+      ${plan.items.length>(team?2:1)?button('dropItem','Remove','small accent',i):''}</div>
       ${item.parent?'<small>The previous result stays in this project. You can check the excerpt in the preview.</small>':''}
       ${item.contextRequest?'<small>'+esc(item.reason||'Project brief')+(item.historical?' · Historical report':'')+' · Check the evidence in the preview.</small>':''}
       ${item.hint?'<p>'+esc(item.hint)+'</p>':''}
       ${item.transfer?'<small>Includes only the selected passage from the other project. Check the preview before starting.</small>':''}
       <textarea aria-label="Task ${i+1}" rows="3" maxlength="24000" id="task${i}">${esc(item.text)}</textarea></div>`).join('')}
-    <div class="row wrap actions">${plan.items.length<6?button('addItem','＋ Add task','quiet'):''}${button('previewPlan','Preview briefs '+icon('right'),'primary grow')}</div>`);
+    ${!team&&plan.items.length===1&&!plan.items[0].parent&&!plan.items[0].transfer?button('splitTeam','Delegate to a team…','quiet'):''}
+    <div class="row wrap actions">${plan.items.length<(team?3:6)?button('addItem',team?'＋ Specialist':'＋ Add task','quiet'):''}${button('previewPlan','Preview briefs '+icon('right'),'primary grow')}</div>`);
   plan.items.forEach((item,i)=>$('project'+i).value=item.project||'');
 }
 async function previewPlan(group){
   if(group) plan={group,items:linked(group).filter(canStart).map(c=>({project:c.project}))};
   else collectPlan();
-  const rows=await call('previewPlan',{group,source:plan.source,items:plan.items});
+  const rows=await call('previewPlan',{group,lead:plan.lead,source:plan.source,items:plan.items});
   const duplicate=rows.find(row=>row.existing);
   if(duplicate) return modal('Already in your inbox',`<p>There’s an active copy of this task. Open it or edit the plan to avoid duplicating work.</p>
     ${assignmentLink(board.cards.find(c=>c.id===duplicate.existing))}${button('editPlan','Back to plan','quiet')}`);
   plan.packets=rows.map(r=>r.packet);
-  const ready=runnerChoices();
+  const ready=runnerChoices().filter(a=>!plan.lead||signed(a));
   const n=rows.length, left=Math.max(0,board.limit-board.used-board.reserved);
   const reused=rows.filter(row=>row.packet.reviewDraft).length,minimum=2*n-reused;
   const issue=rows.some(r=>r.route.manual)?'Save the plan and hand off computer use separately. Remove desktop tasks to start text reviews.':
     plan.items.some(i=>!i.project)?'Pick a project for each task to run agents. You can still save to Inbox.':
     !ready.length?'Connect an agent first. You can still save or hand off manually.':
     left<minimum?'Too few starts available. Save the plan or reduce the number of tasks.':'';
-  modal('Review plan',`<p>Each writer and reviewer sees only its own brief. Check each one before starting.</p>
+  modal(plan.lead?'Review team':'Review plan',`${plan.lead?'<div class="focus stack"><b>'+ (n-1)+' specialists → project lead → Navigator</b><p>Passing specialist reports are filed automatically. The lead gets up to 800 characters per result and 160 per assignment. A failed check stops the final report.</p></div>':''}
+    <p>Each writer and reviewer sees only its own brief. Check each one before starting.</p>
     ${reused?'<p>'+reused+' saved '+(reused===1?'draft goes':'drafts go')+' straight to review. A revision may still use the selected writer.</p>':''}
-    <p>${esc(issue||('Allow '+minimum+' to '+(minimum+2*n)+' starts including revisions. '+left+' available after queued work. Provider charges may apply. '+(left<minimum+2*n?'A revision may hit the limit.':'')))}</p>
-    ${rows.map(({packet,route},i)=>`<div class="assignment"><span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
+    <p>${esc(issue||('At least '+minimum+' starts. '+left+' available. Each revision takes two more starts. A failed attempt also counts. Check provider usage.'))}</p>
+    ${rows.map(({packet,route},i)=>`<div class="assignment">${plan.lead?'<b>'+(i===n-1?'Project lead · runs last':'Specialist '+(i+1))+'</b>':''}<span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
       <div class="copy box">${esc(human(packet))}</div></details>${issue?'':teamFields(route,i,ready)}</div>`).join('')}
     ${issue?'':filingOption()}
-    <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+button('commitPlan','Save plan','quiet grow','save')}
-      ${issue?button('settings','Agents & limits','primary grow'):button('commitPlan',board.paused?'Queue plan':(n===1?'Start review':'Start '+n+' reviews'),'primary grow','start')}</div>`);
+    <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+(plan.lead?'':button('commitPlan','Save plan','quiet grow','save'))}
+      ${issue?button('settings','Agents & limits','primary grow'):button('commitPlan',board.paused?'Queue plan':plan.lead?'Start team':(n===1?'Start review':'Start '+n+' reviews'),'primary grow','start')}</div>`);
   if(!issue)rows.forEach((_,i)=>bindTeam(i,ready));
+}
+function splitTeam(item){
+  const {project,contextRequest,text}=item;
+  if(!project)throw Error('Choose a project before creating a team.');
+  if(text.trim().length>600)throw Error('Shorten the objective to 600 characters before splitting it.');
+  plan.lead={project,text};
+  plan.items=['Outline the implementation plan and dependencies. State which facts support it.',
+    'Write a short risk assessment. Flag missing evidence and decisions for the owner.'].map(text=>({text,project,contextRequest}));
+  editPlan();
 }
 function beginPlan(items,fromCapture=true,note=''){
   plan={items,note,source:fromCapture?$('source').value:'Idea',original:fromCapture?$('capture').value:null};
@@ -502,13 +527,13 @@ async function commitPlan(key){
   if(saving) return;
   saving=true;
   try {
-    const res=await call('commitPlan',{action:key,group:plan.group,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
+    const res=await call('commitPlan',{action:key,group:plan.group,lead:plan.lead,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
       teams:key==='start'?plan.packets.map((_,i)=>readTeam(i)):undefined,autoFile:$('autoFile')?.checked});
     if($('capture').value===plan.original) {$('capture').value='';$('source').value='Idea';}
     $('modal').close();
     board=res; navigate('today');
     const c=board.cards.find(c=>c.id===res.selected);
-    if(plan.items.length===1) inspect(c.id);
+    if(plan.items.length===1||plan.lead) inspect(c.id);
     else if(key==='save') showPlan(c.group);
     toast(key==='save'?'Plan saved on this Mac':'Plan queued. Follow it in My plans.');
   } finally {saving=false;}
@@ -566,6 +591,7 @@ async function showDepartment(id,keys=[]) {
   modal(p.name,`<div class="focus stack"><h2>${esc(data.proposal.reason)}</h2>
     <p>${esc(data.goal||'No owner goal set.')}</p>
     <small>Local project brief · Reports over 14 days old or without a reliable date need confirmation.</small></div>
+    <div class="row wrap">${button('departmentTeam','Delegate to a team…','primary grow')+button('projectTeam','Project routing…','quiet',id)}</div>
     <div class="copy box">${esc(data.summary||'No project report yet. Select a project guide or set a goal to give the next agent direction.')}</div>
     <div class="row wrap">${data.target&&board.cards.some(c=>c.id===data.target)?button('jump','View task','quiet',data.target):''}
       ${button('briefScope','Decisions','accent small',id)}${button('recent','Changes','accent small',id)}${button('pins','Memory','accent small',id)}</div>
@@ -612,8 +638,8 @@ async function previewAdvice(){
   modal('Navigator preview',`<b>${packet.included} of ${packet.total} projects · ${packet.bytes.toLocaleString()} of 8,192 bytes</b>
     ${packet.included<packet.total?'<p class="box warn">Only the projects listed below fit. Narrow the scope to include another project.</p>':''}
     <div class="box copy" id="advisorPacket">${esc(packet.prompt)}</div>
-    ${reason?'<p>'+reason+'</p>':'<label>Advisor<select id="advisor">'+ready.map(r=>choice(r.key,names[r.key],board.routing.advisor)).join('')+'</select></label>'}
-    <p>One start. Provider usage or charges may apply. Advice cannot start work. Grok CLI can retain its own history. Daily keeps the latest recommendation.</p>
+    ${reason?'<p>'+reason+'</p>':'<label>Advisor<select id="advisor">'+ready.map(r=>choice(r.key,names[r.key],board.projectTeams[project]?.advisor||board.routing.advisor)).join('')+'</select></label>'}
+    <p>One start. Provider usage or charges may apply. Advice cannot start work. Cursor may retain its own history. Daily keeps the latest recommendation.</p>
     <div class="row wrap actions">${button('editQuestion','Back','quiet')}${reason?button('settings','Agents & limits','quiet grow'):button('advise','Get recommendation','primary grow')}</div>`);
 }
 
@@ -638,6 +664,11 @@ async function action(op,key) {
       const next=keys.includes(key)?keys.filter(k=>k!==key):[...keys,key];
       if(next.length>2)throw Error('Remove one excerpt before adding another.');
       return showDepartment(id,next);
+    }
+    case 'departmentTeam':{
+      const {id,keys,version,goal,proposal}=department;
+      plan={source:'Project brief',original:null};
+      return splitTeam({project:id,text:goal||proposal.task,contextRequest:{project:id,keys,version}});
     }
     case 'departmentPlan':{
       const {id,keys,version,proposal}=department;
@@ -740,14 +771,16 @@ async function action(op,key) {
     }
     case 'useLog':return beginPlan([{project:key,text:'Write a short release note based only on these local commit subjects. Flag what still needs verification.\n\n'+replyScope.join('\n')}],false);
     case 'seeFloor':return action('floor',key);
+    case 'groupFor':return showPlan(board.cards.find(x=>x.id===key).group);
     case 'group':return showPlan(key);
     case 'openPlan':return previewPlan(key);
     case 'plans':return showPlans();
     case 'jump':$('modal').close();return inspect(key);
     case 'follow':return beginPlan([{project:c.project,text:'',parent:id}],false);
     case 'editPlan':return editPlan();
+    case 'splitTeam':collectPlan();return splitTeam(plan.items[0]);
     case 'addItem':
-      collectPlan();plan.items.push({project:'',text:''});editPlan();
+      collectPlan();plan.items.push({project:plan.lead?.project||'',text:'',contextRequest:plan.lead?plan.items[0].contextRequest:undefined});editPlan();
       return $('task'+(plan.items.length-1)).focus();
     case 'dropItem':
       collectPlan();plan.items.splice(Number(key),1);return editPlan();
@@ -822,10 +855,10 @@ async function action(op,key) {
     case 'refresh':draw(await call('refresh'));await checkAgents();return toast('Projects and agents refreshed');
     case 'pause':await change('pause',{pause:!board.paused});return toast(board.paused?'Paused after any current step':'Queue resumed');
     case 'settings':return optionsPanel();
-    case 'connect':{
+    case 'relink':case 'connect':{
       const agent=board.runners.find(a=>a.key===key);
       if (!agent) throw Error('Refresh the agent list.');
-      if (agentAction(agent)==='Recheck') return checkAgents();
+      if (op!=='relink'&&agentAction(agent)==='Recheck') return checkAgents();
       if (!agent.installed) return call('service',{key:'install-'+key});
       await call('connect',{key});
       setupKey=key;
@@ -835,9 +868,15 @@ async function action(op,key) {
     }
     case 'launch':return launch(key,project(view));
     case 'service':return call('service',{key});
+    case 'projectTeam':return routingPanel(key);
     case 'routing':return routingPanel();
     case 'saveRouting':{
-      const policy=Object.fromEntries(['engineering','writing','general','review','advisor'].map(k=>[k,$('pref-'+k).value]));
+      const policy=Object.fromEntries(['engineering','writing','general','review','advisor','lead'].map(k=>[k,$('pref-'+k).value]).filter(([,v])=>v));
+      if(key){
+        draw(await call('routing',{project:key,policy}));
+        await showDepartment(key,department?.id===key?department.keys:[]);
+        return toast('Project routing saved');
+      }
       policy.handoff=$('pref-handoff').checked;
       policy.allowOMP=$('pref-omp').checked;
       draw(await call('routing',{policy}));optionsPanel();return toast('Routing saved. No agents started.');
@@ -873,7 +912,7 @@ async function action(op,key) {
       const {packet,route}=await call('brief',{id});
       if (card()?.id!==id) return;
       prepared=packet;
-      const ready=runnerChoices();
+      const ready=runnerChoices().filter(a=>!(c.subtasks||c.leadId)||signed(a));
       if(op==='handoff'||route.manual){
         modal('Hand off this task',`<div class="copy box">${esc(human(packet))}</div>
           <label>Destination<select id="destination"><option>ChatGPT</option><option>Claude</option><option>Grok Build</option><option>Cursor</option><option value="Grok">Grok web</option><option>OMP</option></select></label>
@@ -896,7 +935,7 @@ async function action(op,key) {
         ${ready.length?teamFields(route,0,ready):'<p>Connect an agent or use a manual handoff.</p>'}
         <p>${packet.reviewDraft?'Send the saved draft straight to the reviewer. A requested revision may use the selected writer and one more review.':'Both sessions receive this brief. A review takes two to four starts, including one possible revision.'} Provider usage or charges may apply.</p>
         <p>${left} ${left===1?'start':'starts'} available after queued work. ${left<minimum?'Daily limit too low for this run.':left<minimum+2?'A revision could exceed your limit.':''} ${board.paused?'Queue is paused.':''}</p>
-        ${ready.length&&left>=minimum&&!c.pin&&!c.result?filingOption():''}
+        ${ready.length&&left>=minimum&&!c.pin&&!c.result&&!c.leadId?filingOption():''}
         <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('settings','Agents & limits','quiet grow')}
         ${ready.length&&left>=minimum?button('run',board.paused?'Queue for later':packet.reviewDraft?'Review saved draft':'Start review cycle','primary grow'):''}</div>`);
       bindTeam(0,ready);return;

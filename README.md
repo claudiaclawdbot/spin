@@ -60,9 +60,13 @@ open 'dist/SPIN Daily.app'
 
 This development build is ad-hoc signed and not Apple-notarized. Verify the checksum before opening a download. You can keep Daily alongside the original app. See the [setup and rollback guide](docs/BETA.md#spin-daily-on-mac) and [draft pull request](https://github.com/claudiaclawdbot/spin/pull/4).
 
+### Delegate to a project team
+
+Open **Navigator**, select a project and choose **Project routing** to override the workspace defaults. Choose **Delegate to a team** to split an objective into two or three specialist briefs. Each specialist gets a separate review. The project lead receives short verified reports and returns one reviewed draft. A blocked assignment surfaces in **Needs you**. Two specialists and one lead use at least six starts.
+
 ### Agents, limits and privacy
 
-Sign in through the provider’s CLI. Daily looks for ChatGPT in Codex and Claude.ai in Claude Code. Grok Build text tasks use a separate browser login for the Grok CLI. A desktop login alone does not enable this route. [Account setup and limits](docs/BETA.md#connect-agents).
+Sign in through the provider’s CLI. Daily looks for ChatGPT in Codex and Claude.ai in Claude Code. Grok Build text tasks use `cursor-agent` when it reports a browser login, Pro tier and a supported Grok model. Check the provider’s extra usage settings before starting. [Account setup and limits](docs/BETA.md#connect-agents).
 
 Open **Agents & limits → Task routing** to choose a preferred writer for engineering, writing and planning. You can also choose a reviewer and optional Navigator advisor. Local rules suggest a team for each brief before you start. OMP stays off in Daily until you explicitly allow it. The original SPIN floors have their own provider configuration.
 

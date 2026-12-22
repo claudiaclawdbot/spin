@@ -732,24 +732,95 @@ test('account routing stops on a second limit, preserves the budget and only han
   assert.equal(app.status().used,3);
   assert.equal(app.status().cards.find(c=>c.id===id).status,'blocked');
 });
-test('Grok account routing requires a separate browser login and rejects hooks and API overrides',async t=>{
-  const grok=require('../scripts/lib/daily-grok'),{setupPlan}=require('../scripts/lib/daily-workers');
-  const {home}=await fixture(t),p=grok.profile(home);
-  assert.deepEqual(setupPlan('grok',{grok:'/cli/grok'}).args,['login','--oauth']);
-  grok.prepare(p);
-  assert.throws(()=>grok.loginComplete(p),/did not confirm/);
-  fs.writeFileSync(p.auth,'test fixture');
-  assert.equal(grok.linked(p),false);
-  grok.loginComplete(p);assert.ok(grok.linked(p));
-  const inspect={configSources:{layers:[]},hooks:[],plugins:[],mcpServers:[],projectInstructions:[],skills:[]};
-  assert.ok(grok.safeProfile(p,inspect));
-  assert.equal(grok.safeProfile(p,{...inspect,hooks:[{}]}),false);
-  fs.writeFileSync(p.config,'[model]\napi_key = "fixture"');
-  assert.equal(grok.safeProfile(p,inspect),false);
-  const run=grok.invocation(home,'private task');
-  assert.ok(run.args.includes('--no-subagents')&&!run.args.includes('--always-approve'));
-  assert.ok(!run.args.includes('private task'));
-  assert.equal(fs.statSync(run.args[1]).mode&0o777,0o600);
-  run.cleanup();
-  assert.equal(fs.existsSync(run.args[1]),false);
+test('Cursor Pro route requires browser auth, tier and exact first-party model before dispatch',async t=>{
+  const grok=require('../scripts/lib/daily-grok'),{setupPlan,probe,runnerError}=require('../scripts/lib/daily-workers');
+  const {home}=await fixture(t),cli=path.join(home,'cursor-agent');
+  assert.deepEqual(setupPlan('grok',{grok:cli}).args,['login']);
+  const auth={status:'authenticated',isAuthenticated:true,hasAccessToken:true,hasRefreshToken:true};
+  const help='--print --mode ask --sandbox --model --output-format --workspace';
+  const models='auto - Auto\ngrok-4.7-fast - Fast\nother - Grok 4.7\ngrok-4.6 - Grok 4.6';
+  const read=(status,info,list=models)=>async ([cmd])=>({status:JSON.stringify(status),about:JSON.stringify(info),models:list,'--help':help})[cmd];
+  const pro={subscriptionTier:'Pro'};
+  for(const cb of [read({...auth,hasApiKey:true},pro),read({...auth,hasRefreshToken:false},pro),
+    read(auth,{}),read(auth,{subscriptionTier:'free'}),read(auth,{...pro,additionalUsageEnabled:true}),
+    read(auth,pro,'auto - Auto\ngrok-4.7-fast\ngrok-4.7 - Requires upgrade')])
+    assert.equal((await grok.inspect(cb)).ready,false);
+  fs.writeFileSync(cli,`#!/bin/sh
+test -z "$CURSOR_API_KEY$XAI_API_KEY" || exit 1
+case "$1" in
+  --version) echo 2026.05.24 ;;
+  --help) echo '${help}' ;;
+  status) echo '${JSON.stringify(auth)}' ;;
+  about) echo '${JSON.stringify(pro)}' ;;
+  models) echo '${models}' ;;
+  *) exit 5 ;;
+esac`,{mode:0o700});
+  const [entry]=await probe(home,{grok:cli});
+  assert.ok(entry.ready);assert.equal(entry.model,'grok-4.6');
+  assert.equal(grok.modelFor(models+'\ngrok-4-7 - Grok 4.7'),'grok-4-7');
+  assert.throws(()=>grok.invocation('auto',home),/verified/);
+  const task=grok.invocation(entry.model,home);
+  try{
+    assert.deepEqual(task.args,['--print','--mode','ask','--sandbox','enabled','--output-format','json','--model',entry.model,'--workspace',task.cwd]);
+    assert.equal(grok.answer('{"type":"result","is_error":false,"result":"PASS"}',entry.model,runnerError),'PASS');
+    assert.throws(()=>grok.answer('{"type":"result","is_error":true,"result":"usage limit"}',entry.model,runnerError),e=>e.limitRunner==='grok');
+    assert.throws(()=>grok.answer('{"type":"result","is_error":false,"model":"auto","result":"OK"}',entry.model,runnerError));
+  } finally {task.cleanup();}
+});
+
+const leadProject={project:'spin-alpha',text:'Decide if the release is ready.'};
+const teamRequest={lead:leadProject,items:['Assess the API risk','Draft the launch email'].map(text=>({text,project:leadProject.project}))};
+test('project lead receives verified bounded reports from scoped subagents and uses an approved limit handoff',async t=>{
+  const sent=[];
+  const {app,call,capture}=await fixture(t,async (provider,input,cwd,signal,model)=>{
+    const {brief}=JSON.parse(input.split('\n').at(-1));
+    sent.push({provider,brief,model});
+    if(sent.length===1)throw require('../scripts/lib/daily-workers').runnerError(provider,'usage limit',1);
+    if(input.includes('internal reviewer'))return 'PASS\nSupported by evidence';
+    return brief.objective===leadProject.text?'Release is pending QA':brief.objective+' '+('x'.repeat(950))+'PRIVATE TAIL';
+  });
+  await app.probe(async()=>['codex','claude','grok'].map(key=>({key,ready:true,model:key==='grok'?'grok-4.7':undefined})));
+  call('update',{id:capture('Studio confidential'),pin:true});
+  call('routing',{project:leadProject.project,policy:{lead:'claude',engineering:'grok'}});
+  assert.equal(call('ask',{text:'Review Studio API'}).items[0].route.writer,'codex');
+  const rows=call('previewPlan',teamRequest);
+  assert.deepEqual(rows.map(x=>x.route.writer),['grok','claude','claude']);
+  const teams=rows.map(({route})=>({writer:route.writer,reviewer:route.reviewer}));
+  teams[0].fallback='claude';
+  const request={...preview(call,teamRequest),action:'start',teams};
+  call('limit',{limit:5});
+  assert.throws(()=>call('commitPlan',request),/Not enough starts/);
+  call('limit',{limit:8});
+  const start=call('commitPlan',request);
+  assert.equal(start.reserved,6);
+  for(let i=0;i<18;i++)await tick();
+  const end=app.status(),lead=end.cards.find(c=>c.id===start.selected);
+  assert.deepEqual(sent.map(x=>x.provider),['grok','claude','codex','claude','codex','claude','codex']);
+  assert.equal(sent[0].model,'grok-4.7');
+  assert.ok(sent.every(x=>!JSON.stringify(x).includes('Studio confidential')));
+  assert.doesNotMatch(sent[3].brief.reference,/API risk/);
+  assert.match(sent[5].brief.reference,/API risk[\s\S]*launch email/);
+  assert.doesNotMatch(sent[5].brief.reference,/PRIVATE TAIL/);
+  assert.equal(lead.status,'review');assert.equal(lead.draft,'Release is pending QA');
+  assert.equal(end.cards.filter(c=>c.leadId===lead.id&&c.filed).length,2);
+  assert.equal(end.reserved,0);assert.equal(call('owner').needReview,1);
+  assert.doesNotMatch(JSON.stringify(call('navigator')),/PRIVATE TAIL/);
+});
+test('project lead never dispatches on mixed scopes, interruption or a failed specialist',async t=>{
+  const {app,call}=await fixture(t,async()=>{throw Error('No verified result');});
+  assert.throws(()=>call('previewPlan',{...teamRequest,lead:{...leadProject,project:'spin-studio'}}),/one project/);
+  const request={...preview(call,teamRequest),action:'start'};
+  call('pause',{pause:true});
+  const start=call('commitPlan',request);
+  assert.throws(()=>call('run',{id:start.selected}),/Stop the run/);
+  call('stop',{id:start.selected});
+  assert.equal(app.status().reserved,0);
+  assert.equal(app.status().used,0);
+  const req={...teamRequest,lead:{...leadProject,text:'Should we ship?'}};
+  const lead=call('commitPlan',{...preview(call,req),action:'start'}).selected;
+  call('pause',{pause:false});
+  for(let i=0;i<8;i++)await tick();
+  assert.equal(app.status().cards.find(c=>c.id===lead).status,'blocked');
+  assert.equal(app.status().used,2);
+  assert.throws(()=>call('brief',{id:lead}),/verify specialist/);
 });

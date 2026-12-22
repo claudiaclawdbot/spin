@@ -169,10 +169,12 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   const used=()=>state.attempts.filter(a=>a.day===day()).length;
   const current=c=>state.missions.find(m=>m.id===c.mission);
   const job=m=>state.jobs.find(j=>j.id===m.current);
-  const policy=()=>routing.preferences(state.routing);
-  const recommend=packet=>routing.recommend(packet.objective,runners,policy(),state.holds);
+  const policy=project=>routing.preferences(state.routing,state.projectTeams?.[project]);
+  const recommend=(packet,project,lead)=>routing.recommend(packet.objective,runners,policy(project),state.holds,lead);
+  const modelFor=key=>runners.find(a=>a.key===key)?.model;
+  const pending=c=>c?.subtasks&&!c.mission&&c.status==='waiting';
   const snapshot=()=>navigator.monitor(all(),state.cards,state.seen,state.directions,state.missions);
-  const reserved=()=>state.cards.filter(live).reduce((sum,c)=>
+  const reserved=()=>state.cards.filter(c=>live(c)||pending(c)).reduce((sum,c)=>
     sum+(current(c)?.status==='qa'?1:2)-(c.status==='running'?1:0),0);
   function status() {
     // A revision advances the mission before the next writer starts. Attribute
@@ -183,7 +185,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const watch=snapshot();
     const providerStarts={},today=day();
     for(const a of state.attempts)if(a.day===today)providerStarts[a.runner]=(providerStarts[a.runner]||0)+1;
-    return {projects:all(),runners,providerStarts,routing:policy(),holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
+    return {projects:all(),runners,providerStarts,routing:policy(),projectTeams:state.projectTeams||{},holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
       navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
       cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
         const m=byId.get(c.mission);
@@ -195,6 +197,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     state=structuredClone(state);
     try {
       const result=fn();
+      advanceLeads();
       check(Buffer.byteLength(JSON.stringify(state,null,2))<60*1024*1024,'Profile full. Back up daily.json before continuing.');
       atomic(file,state);
       return result;
@@ -213,8 +216,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     }
     c.status='blocked'; c.reason=message; log(c,message);
   }
-  if (state.cards.some(live)) transaction(()=>{
-    for (const c of state.cards.filter(live)) block(c,'Interrupted. Review before starting another run.');
+  if (state.cards.some(c=>live(c)||pending(c))) transaction(()=>{
+    for (const c of state.cards.filter(c=>live(c)||pending(c))) block(c,'Interrupted. Review before starting another run.');
   });
 
   function ownerBrief() {
@@ -312,7 +315,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       .sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,4).map(x=>(x.result||(current(x)?.status==='accepted' && current(x).draft)||x.text).slice(0,800)) : [];
     const brief={project:p?.name || 'Inbox', objective:c.text, acceptance:c.success, source:c.source,
       goal:p && state.directions?.[p.id] || undefined,
-      notes:memory, reference:c.reference || undefined, lastReturn:(c.result||(current(c)?.status==='accepted' && current(c).draft)||c.prior||undefined)?.slice(0,4096)};
+      notes:memory, reference:c.reference || (c.subtasks?reports(c):undefined), lastReturn:(c.result||(current(c)?.status==='accepted' && current(c).draft)||c.prior||undefined)?.slice(0,4096)};
     const m=c.limitRunner && c.status==='blocked' && current(c);
     if (m?.draft && job(m)?.role==='qa' && digest(JSON.stringify(brief))===m.briefHash) {
       const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery' && j.status==='completed');
@@ -329,7 +332,9 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   function queue(c,r) {
     check(c.status!=='done','Reopen this item first.');
     check(!active?.advisor,'Wait for the current recommendation.');
-    const team=routing.validate(r,runners,policy(),state.holds);
+    const team=routing.validate(r,runners,policy(c.project),state.holds);
+    if(c.subtasks||c.leadId)check(![team.writer,team.reviewer].includes('omp'),'Project teams use signed-in accounts only.');
+    c.grokModel=modelFor('grok');
     check(routing.kind(c.text)!=='desktop','Use an explicit Grok Build handoff for computer use.');
     c.fallback=team.fallback;
     delete c.switched;
@@ -339,7 +344,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const next=packet(c);
     check(JSON.stringify(next)===r.preview,'Context changed. Review the updated brief first.');
     // Limited to this explicitly started internal draft cycle.
-    c.autoFile=r.autoFile===true;
+    c.autoFile=!!c.leadId||r.autoFile===true;
+    if(c.subtasks)c.reference=next.reference;
     delete c.filed;
     if (next.reviewDraft) {
       const m=current(c);
@@ -365,6 +371,15 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   function assignments(r) {
     check(Array.isArray(r.items) && r.items.length>=1 && r.items.length<=6,'Choose one to six tasks.');
     const seen=new Set();
+    let lead;
+    if(r.lead){
+      const text=value(r.lead.text,600),project=r.lead.project;
+      check(project&&r.items.length>=2&&r.items.length<=3&&r.items.every(i=>i.project===project&&!i.parent&&!i.transfer),
+        'Choose two or three specialist tasks in one project.');
+      const hits=matches(text,all());
+      check(hits.every(p=>p.id===project),'Keep the lead objective within this project.');
+      lead={text,project,source:'Project lead',success:successText};
+    }
     const rows=r.items.map(item=>{
       const text=value(item.text,24000);
       const project=item.project;
@@ -398,10 +413,20 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         check(prior && !live(prior) && last && prior.project===project,'Follow up in the original project.');
         extra={parent:prior.id,prior:last.slice(0,4096)};
       }
-      const existing=state.cards.find(c=>c.text===text && c.project===project && c.status!=='done' && c.parent===extra.parent);
+      if(lead){
+        check(text!==lead.text,'Give each specialist a narrower assignment than the lead.');
+        extra.reference=['Project objective\n'+lead.text,extra.reference].filter(Boolean).join('\n\n');
+        extra.origin='Specialist';
+      }
+      const existing=state.cards.find(c=>c.text===text && c.project===project && c.status!=='done' && c.parent===extra.parent &&
+        (!lead||!c.leadId||find(c.leadId)?.text===lead.text));
       const source=value(extra.origin||r.source||'Idea',80);
       return {text,project,source,extra,existing:existing?.id,packet:packet({text,project,source,success:successText,...extra})};
     });
+    if(lead){
+      const existing=state.cards.find(c=>c.project===lead.project&&c.text===lead.text&&c.status!=='done');
+      rows.push({...lead,isLead:true,existing:existing?.id,packet:packet(lead)});
+    }
     check(rows.reduce((n,i)=>n+i.text.length,0)<=24000,'Use up to 24,000 characters total.');
     return rows;
   }
@@ -416,10 +441,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const minimum=packets.reduce((sum,p)=>sum+(p.reviewDraft?1:2),0);
     check(state.limit-used()-reserved()>=minimum,'Not enough starts remaining. Save the plan or reduce the task count.');
   }
-  function canFile(c,m,review) {
+  function canFile(c,m,review,approved=false) {
     if(!c.autoFile||c.pin||c.result||m.status!=='accepted'||review.submission?.verdict!=='pass') return false;
     const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery' && j.status==='completed');
-    if(c.switched&&writer?.runner===review.runner)return false;
+    if(!approved&&c.switched&&writer?.runner===review.runner)return false;
     const hash=digest(m.draft);
     // Rebuild the original context without substituting the new result.
     const fresh=packet({...c,mission:undefined,prior:c.packet.lastReturn});
@@ -430,6 +455,50 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       return receipt?.id===j.id && receipt.draft_hash===hash && receipt.verdict===j.submission.verdict
         && receipt.output_hash===digest(j.submission.text);
     });
+  }
+  // A project lead runs once, after all specialist receipts verify. Never
+  // inherit a sibling transcript, arbitrary manual return or new project pin.
+  function reports(lead) {
+    return lead.subtasks.map((id,i)=>{
+      const c=find(id),m=c&&current(c);
+      check(c?.project===lead.project&&c.leadId===lead.id&&c.status==='done'&&m&&canFile(c,m,job(m),!c.filed),
+        'Complete and verify specialist '+(i+1)+' before asking the project lead.');
+      const excerpt=m.draft.length>800?m.draft.slice(0,785)+'… [excerpt]':m.draft;
+      return 'Specialist '+(i+1)+' · '+c.text.slice(0,160)+'\n'+excerpt;
+    }).join('\n\n');
+  }
+  function advanceLeads() {
+    for(const lead of state.cards.filter(pending)){
+      const children=lead.subtasks.map(find);
+      try {
+        check(children.every(c=>c&&c.project===lead.project),'Specialist assignment is missing.');
+        check(children.every(c=>live(c)||c.status==='done'&&c.filed),
+          'A specialist needs attention. Check the plan report, then preview the lead again.');
+        if(children.some(live))continue;
+        check(all().some(p=>p.id===lead.project)&&lead.baseHash===digest(JSON.stringify(packet({...lead,subtasks:undefined}))),
+          'The project changed. Review the lead brief again.');
+        check(used()+reserved()<=state.limit,'Not enough starts left for the project lead.');
+        const team={writer:lead.writer,reviewer:lead.reviewer,fallback:lead.fallback,autoFile:lead.autoFile};
+        const failed=[team.writer,team.reviewer].find(k=>state.holds?.[k]);
+        if(failed) {
+          const next=routing.alternate(lead,failed,runners,state.holds);
+          check(next,'Project lead account on hold. Choose a new team.');
+          for(const role of ['writer','reviewer'])if(team[role]===failed)team[role]=next;
+          team.fallback='';
+        }
+        if(state.holds?.[team.fallback])team.fallback='';
+        if([team.writer,team.reviewer,team.fallback].includes('grok'))
+          check(lead.grokModel===modelFor('grok'),'Grok model changed. Review the lead team again.');
+        team.preview=JSON.stringify(packet(lead));
+        queue(lead,team);
+        if(failed){
+          lead.switched=true;
+          lead.handoffNote=failed+' on hold. Used the approved backup for the lead.';
+          log(lead,lead.handoffNote);
+        }
+        log(lead,'Received '+children.length+' verified specialist reports');
+      } catch(e) { block(lead,e.message); }
+    }
   }
   function command(r) {
     if(r.op==='priorities')return priorities(r.project);
@@ -453,12 +522,12 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     if (r.op==='state') return status();
     if (r.op==='ask') {
       const result=analyze(value(r.text,24000),all(),r.project);
-      if(result.items)for(const item of result.items)item.route=recommend({objective:item.text});
+      if(result.items)for(const item of result.items)item.route=recommend({objective:item.text},item.project);
       return result;
     }
     if (r.op==='previewPlan') {
-      const rows=r.group?openGroup(r.group).map(c=>({packet:packet(c)})):assignments(r);
-      return rows.map(({packet,existing})=>({packet,existing,route:recommend(packet)}));
+      const rows=r.group?openGroup(r.group).map(c=>({packet:packet(c),project:c.project,isLead:!!c.subtasks})):assignments(r);
+      return rows.map(({packet,existing,project,isLead})=>({packet,existing,route:recommend(packet,project,isLead)}));
     }
     if (r.op==='suggest') return route(value(r.text,24000),all());
     if (r.op==='refresh') { registered=projects(org); return status(); }
@@ -471,7 +540,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       const c=find(r.id);
       check(c,'Unknown item');
       const brief=packet(c);
-      return {packet:brief,route:recommend(brief),path:all().find(p=>p.id===c.project)?.dir};
+      return {packet:brief,route:recommend(brief,c.project,!!c.subtasks),path:all().find(p=>p.id===c.project)?.dir};
     }
     if (r.op==='context' || r.op==='floor') {
       const id=r.op==='floor'?r.project:find(r.id)?.project;
@@ -482,7 +551,12 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const id=transaction(()=>{
       if (r.op==='routing') {
         check(!active&&!state.cards.some(live),'Wait for the queue to finish before changing routing.');
-        state.routing=routing.preferences(r.policy);
+        if(r.project){
+          check(all().some(p=>p.id===r.project),'Choose a connected project.');
+          const prefs=routing.overrides(r.policy),teams=state.projectTeams||={};
+          if(Object.keys(prefs).length)teams[r.project]=prefs;
+          else delete teams[r.project];
+        } else state.routing=routing.preferences(r.policy);
         return;
       }
       if (r.op==='releaseHold') {
@@ -525,6 +599,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         return capture(text,project,value(r.source||'Idea',80)).id;
       }
       if (r.op==='commitPlan') {
+        check(!r.lead||(!r.group&&r.action==='start'),'Start a project team from its preview.');
         const assignment=(i,n,packet)=>{
           if(r.teams!==undefined) check(Array.isArray(r.teams)&&r.teams.length===n&&r.teams[i],'Review the team for every task.');
           const {writer,reviewer,fallback}=r.teams?.[i]||r;
@@ -550,20 +625,38 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         }
         check(JSON.stringify(rows.map(i=>i.packet))===r.preview,'Context changed. Preview the plan again.');
         const group=randomUUID();
-        const ids=rows.map((i,n)=>{
-          const card=capture(i.text,i.project,i.source,{...i.extra,group,position:n+1});
+        let lead;
+        if(r.lead) {
+          const row=rows.at(-1),team=assignment(rows.length-1,rows.length,row.packet);
+          const chosen=routing.validate(team,runners,policy(row.project),state.holds);
+          check(![chosen.writer,chosen.reviewer].includes('omp'),'Project teams use signed-in accounts only.');
+          check(routing.kind(row.text)!=='desktop','Use an explicit Grok Build handoff for computer use.');
+          lead=capture(row.text,row.project,row.source,{...chosen,group,position:rows.length,subtasks:[],
+            status:'waiting',destination:'specialist reports',baseHash:digest(team.preview),autoFile:team.autoFile===true,
+            grokModel:modelFor('grok')});
+          log(lead,'Waiting for reviewed specialist reports');
+        }
+        const ids=rows.filter(i=>!i.isLead).map((i,n)=>{
+          const card=capture(i.text,i.project,i.source,{...i.extra,group,position:n+1,leadId:lead?.id});
+          if(lead)lead.subtasks.push(card.id);
           if(launch) queue(card,assignment(n,rows.length,i.packet));
           return card.id;
         });
-        return ids[0];
+        return lead?.id||ids[0];
       }
       const c=find(r.id);
       check(c,'Item no longer exists.');
       if (r.op==='stop') {
+        if(pending(c)){
+          for(const child of c.subtasks.map(find).filter(live))block(child,'Project team stopped by owner');
+          block(c,'Project team stopped by owner');return c.id;
+        }
         check(live(c),'Already stopped');
         block(c,'Stopped by owner'); return c.id;
       }
-      check(!live(c),'Stop the run before editing.');
+      check(!live(c)&&!pending(c),'Stop the run before editing.');
+      if(c.subtasks&&!c.mission)check(['run','close'].includes(r.op),'Complete the specialist reports first.');
+      if(c.leadId&&pending(find(c.leadId)))throw Error('Wait for the project lead or stop the team before editing.');
       switch (r.op) {
         case 'update':
           if (r.project!==undefined && r.project!==c.project) {
@@ -601,7 +694,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       }
       return c.id;
     });
-    if (r.op==='stop' && active?.id===id) active.controller.abort();
+    if (r.op==='stop' && active && (active.id===id||find(id)?.subtasks?.includes(active.id))) active.controller.abort();
     setImmediate(pump);
     return {...status(),selected:id};
   }
@@ -647,14 +740,15 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         }
         if (used()>=state.limit) { block(c,'Daily limit reached before '+j.role+'.'); return; }
         j.runner=j.role==='delivery'?c.writer:c.reviewer;
+        if(j.runner==='grok')j.model=c.grokModel;
         j.status='running'; j.started_at=now(); c.status='running';
         state.attempts.push({day:day(),job:j.id,runner:j.runner});
-        log(c,j.role+' · '+j.runner+' · round '+m.round);
-        return {provider:j.runner,input:workers.prompt(c,m,j.role),job:j.id};
+        log(c,j.role+' · '+j.runner+(j.model?' · '+j.model:'')+' · round '+m.round);
+        return {provider:j.runner,model:j.model,input:workers.prompt(c,m,j.role),job:j.id};
       });
       notify(status());
       if (!request) return;
-      const output=await execute(request.provider,request.input,scratch,controller.signal);
+      const output=await execute(request.provider,request.input,scratch,controller.signal,request.model);
       if (controller.signal.aborted || stopped) return;
       transaction(()=>{
         const c=find(id), m=current(c), j=job(m);
@@ -665,7 +759,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         j.terminal_outcome='org/jobs/'+j.id+'.outcome.json';
         const receipt=path.join(home,j.terminal_outcome);
         fs.mkdirSync(path.dirname(receipt),{recursive:true,mode:0o700});
-        atomic(receipt,{id:j.id,runner:j.runner,completed_at:j.completed_at,verdict,
+        atomic(receipt,{id:j.id,runner:j.runner,model:j.model,completed_at:j.completed_at,verdict,
           draft_hash:j.submission.hash,output_hash:createHash('sha256').update(text).digest('hex')});
         j.status='completed';
         missions.advance(state,lanes,now());
@@ -717,7 +811,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     active={advisor:true,controller};
     try {
       notify(status());
-      const reply=await execute(r.provider,packet.prompt,scratch,controller.signal);
+      const reply=await execute(r.provider,packet.prompt,scratch,controller.signal,modelFor(r.provider));
       check(!stopped&&!controller.signal.aborted,'Navigator stopped.');
       const text=value(reply,4096);
       transaction(()=>{state.advice={text,provider:r.provider,question:r.question,at:now(),version:watch.version};});

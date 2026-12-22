@@ -24,6 +24,8 @@ The Mac beta adds an independent entry point above the project floors. A Swift w
 
 No permanent model session is required. Markdown guides supply optional project excerpts. An advisor sees a bounded preview only on request. Each writer and reviewer runs through a selected CLI with its own task brief. Approved limit handoffs preserve the mission, round and draft evidence. A provider hold persists across restarts.
 
+Each project can override the workspace role preferences. A team plan has one lead and two or three same-project specialist missions. Each mission owns a writer, a reviewer and an optional approved limit handoff. The coordinator reserves starts for the waiting lead and verifies specialist receipts, draft hashes and current scope before assembling a bounded report. A restart blocks unfinished work. Navigator projects only counts and the lead’s result into the project summary.
+
 The original OMP supervisor below remains independent. Daily reads its registered projects and can enqueue a fixed report request on an eligible unpaused floor when the owner enables OMP and confirms. Daily’s launch budget does not control that supervisor.
 
 ## The five layers

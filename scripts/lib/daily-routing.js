@@ -3,15 +3,19 @@
 // No model call and no inspection of unrelated projects or previous messages.
 // A preference only preselects a team. The owner reviews actual names on Start.
 const accounts=['codex','claude','grok'];
-const defaults={engineering:'codex',writing:'claude',general:'codex',advisor:'codex',review:'other',allowOMP:false};
-const labels={engineering:'Engineering',writing:'Writing',general:'Planning & analysis'};
-function preferences(input={}) {
-  const p={...defaults};
-  for (const k of ['engineering','writing','general','review','advisor']) {
+const defaults={engineering:'codex',writing:'claude',general:'codex',advisor:'codex',lead:'codex',review:'other',allowOMP:false};
+const labels={lead:'Project lead',engineering:'Engineering',writing:'Writing',general:'Planning & analysis'};
+function overrides(input={}) {
+  const p={};
+  for (const k of ['engineering','writing','general','review','advisor','lead']) {
     if(input[k]===undefined)continue;
     if(!accounts.includes(input[k])&&!(k==='review'&&input[k]==='other'))throw Error('Choose a supported account.');
     p[k]=input[k];
   }
+  return p;
+}
+function preferences(input={},project={}) {
+  const p={...defaults,...overrides(input),...overrides(project)};
   p.handoff=input.handoff===true;
   p.allowOMP=input.allowOMP===true;
   return p;
@@ -22,8 +26,8 @@ function kind(text) {
   if(/\b(?:bugs?|fix|patch|code|coding|debug|refactor|pull request|pr|commit|repo|repository|api|sdk|implementation|typescript|javascript|python|tests?|database|cli|swift|frontend|backend|build|ci)\b/i.test(text))return 'engineering';
   return 'general';
 }
-function recommend(text,runners,policy,holds={}) {
-  const task=kind(text), p=preferences(policy);
+function recommend(text,runners,policy,holds={},lead=false) {
+  const task=lead&&kind(text)!=="desktop"?"lead":kind(text), p=preferences(policy);
   if(task==='desktop')return {kind:task,label:'Computer use',manual:true};
   const available=accounts.filter(k=>!holds[k]&&runners.some(a=>a.key===k&&a.ready));
   // Grok is opt-in as a preferred role or an explicit choice on the preview.
@@ -54,4 +58,4 @@ function alternate(card,failed,runners,holds) {
   const next=card.fallback==='pair'?(card.writer===failed?card.reviewer:card.writer):card.fallback;
   if(next!==failed&&accounts.includes(next)&&!holds[next]&&runners.some(a=>a.key===next&&a.ready))return next;
 }
-module.exports={accounts,preferences,kind,recommend,validate,alternate};
+module.exports={accounts,overrides,preferences,kind,recommend,validate,alternate};

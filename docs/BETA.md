@@ -63,10 +63,20 @@ Click the agent in the bottom bar. **Install** opens the tool's setup guide when
 
 - **Codex** runs `codex login`. Choose ChatGPT sign-in.
 - **Claude Code** runs `claude auth login --claudeai`. Complete the browser prompt.
-- **Grok Build** runs `grok login --oauth` in a separate CLI profile. **Linked** means the browser login completed and the local profile is present. The provider can still expire the session. Daily checks for custom settings, hooks and tool integrations before a text run. A custom profile can require a manual handoff. Grok CLI can retain its own session history.
+- **Grok Build** uses the browser session of `cursor-agent`. If you need to sign in, the launcher runs `cursor-agent login`. Use the same account as the desktop editor. Daily does not copy credentials between CLIs. An existing separate Grok profile is left alone.
 - **OMP** opens a restricted interactive session. Enter `/login` to connect a provider and `/model` to check the selected model. Daily can verify CLI compatibility but cannot confirm the active OMP account.
 
 Daily checks again when you return. If setup is still in progress, choose **Agents & limits → Recheck agents** when it finishes. The workspace shortcuts open ChatGPT, Claude, Grok or Cursor without copying a brief. Browser sign-in and CLI sign-in are separate.
+
+**Check plan** means Daily found a saved Cursor login but could not verify this route. Run `cursor-agent about` and `cursor-agent models` to compare the account, tier and catalog. The automatic route requires Pro and a standard Grok 4.7, 4.6 or 4.5 identifier. It never picks Auto, a fast variant or a paid API fallback. If the tier is unknown or no supported model is listed, use **Hand off… → Grok Build** in the editor. Keep additional usage off in your provider settings. The CLI cannot reliably report every overage setting. Cursor may retain session history.
+
+### Project teams
+
+1. Choose **Navigator**, open a project and select **Project routing**. Assign the engineering, writing, planning, reviewer, lead and advisor roles, or leave them on **Default**. The workspace start limit and backup policy apply to every project.
+2. Choose **Delegate to a team…** from the project brief or a single editable assignment. Set one objective and two or three specialist questions. Check the project goal, pins and any selected excerpts for each specialist. A specialist cannot see another specialist’s answer.
+3. Choose **Preview briefs**. Check each writer, reviewer and backup. **Start team** reserves two starts per specialist plus two for the lead. Two specialists need six starts, three need eight. A revision needs another two starts. A failed attempt counts. The coordinator runs one step at a time.
+4. Passing specialist reports are filed after the receipts and current brief match. The lead gets the project objective, its previewed notes and at most 160 characters of each assignment plus 800 characters of its answer. Navigator keeps specialist answers out of project summaries. The final draft goes to **Needs you** unless you chose automatic filing.
+5. Use **Plan report** to inspect a blocker. Fix or rerun the affected specialist and mark a verified result complete before choosing **Review lead brief**. Changed context or missing evidence stops automatic delivery. **Stop team** cancels outstanding specialist work. Restarting the app never restarts an interrupted team.
 
 ### Task routing
 

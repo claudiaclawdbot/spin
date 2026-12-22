@@ -33,7 +33,7 @@ function monitor(projects,cards,seen={},directions={},missions=[]) {
     const name=p?.name||'Inbox', goal=directions[id]||'';
     const floorAlerts=p?.attention||0,floorActive=p?.running||0;
     const report=p?.report, ticket=p?.ticket, history=p?.history||0;
-    const last=id?context.recentResult(list,results,id):undefined;
+    const last=id?context.recentResult(list.filter(c=>!c.leadId),results,id):undefined;
     const stamp=hash([name,goal,counts,p?.signal,p?.floorPaused,report,ticket,history,list.map(c=>[c.id,c.status,c.updated,c.events.length])]);
     const changed=seen[id]!==stamp && !!(seen[id]||list.length||goal||floorAlerts||floorActive||ticket||report&&!report.stale);
     const action=rank<2?target.status:floorAlerts?'floor':target?.status||'idle';

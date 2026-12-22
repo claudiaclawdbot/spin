@@ -8,6 +8,9 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50011** adds project routing preferences and two or three specialist assignments under a project lead. The lead only starts after the specialist results pass review and the receipts and scope match.
+- Grok Build text routing now checks the existing `cursor-agent` login for Pro and an eligible model before dispatch. An unconfirmed plan keeps the route unavailable. Desktop control still uses a manual handoff.
+
 - **Build 50010** suggests a separate writer and reviewer for each assignment. Choose your preferred engineering, writing, planning and advisor accounts in **Agents & limits → Task routing**.
 - Daily defaults to signed-in providers. OMP is an explicit choice. Grok Build text tasks use a separate browser login through the official CLI. Computer use remains a supervised handoff.
 - Authorize one switch per task on a reported usage limit. The replacement reviewer can reuse a verified draft. See provider holds and starts in **Agents & limits** and the actual provider in review history.
