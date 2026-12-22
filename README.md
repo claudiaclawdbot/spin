@@ -4,9 +4,9 @@
 
 # SPIN Daily
 
-**One inbox for your AI agents.**
+**One place to plan work across your AI agents.**
 
-Turn a chat into a project brief, hand it to an agent and bring the result back for review.
+Ask what changed, split a goal into project briefs and review the results together.
 
 **[Explore the interactive example](https://claudiaclawdbot.github.io/spin/#tour)** · **[Get the beta](#get-spin-daily)** · **[What’s new](CHANGELOG.md)**
 
@@ -24,11 +24,15 @@ The original **SPIN for Mac** remains the OMP and cmux workspace. Each project h
 
 | When you want to… | In Daily |
 | --- | --- |
+| Check in without starting a model | Choose **What needs me?**, **What changed?** or **What’s next?**. Pick a project to see its recent local commits. |
 | Keep an idea from a long chat | Paste an excerpt or import a text file. Check the suggested project and pin count, then press **⌘ Return**. |
 | Stop repeating decisions | Pin a note to its project. A new brief can include four recent pins, up to 800 characters each. |
 | Continue in another tool | Choose **Hand off…** and **Copy & open**. Paste the brief in ChatGPT, Claude, Grok or Cursor. Use **Add result** when the reply is ready. |
-| Get a second opinion | **Delegate…** saves your task and previews its brief. Choose a writer and reviewer, then select **Start review cycle**. Daily uses separate sessions and allows one revision. |
+| Delegate across projects | Use **Ask Navigator** (⌘ J) to preview separate project briefs. **Save plan** keeps them local. Choose your writer and reviewer, then start reviews when ready. |
+| Build on a result | **My plans** groups the results. Use **Follow up…** to carry the previous draft into another task for the same project. |
 | Pick up tomorrow | Search with **⌘ K**, review **Needs you** or open the owner brief. |
+
+Try “For Studio, draft a launch note and for Northwind, outline a welcome email” with your own connected project names. Check each assignment under **Preview briefs**. Navigator recognizes common questions and project names locally. You can edit its suggestions before any agent starts.
 
 Daily imports only what you select. It does not sync chat histories. Capturing, searching and preparing a handoff use no model calls.
 
@@ -52,7 +56,9 @@ This development build is ad-hoc signed and not Apple-notarized. Verify the chec
 
 Click **Sign in** beside Codex or Claude Code in the bottom bar. Finish in Terminal and your browser, then return to Daily. For OMP, choose **Set up** and use `/login` and `/model`. Daily checks OMP availability. Verify its provider and account yourself before starting work. **Agents & limits** includes a manual recheck, workspace shortcuts and the daily start limit.
 
-A full draft and review normally takes two to four starts. The default is eight starts per local day, including failures. Set zero for manual handoffs only. This limit cannot cap tokens or charges. Interrupted work requires an explicit restart.
+For a read-only desktop check, open **Agents & limits → Check Grok Build computer use…**. Daily copies a test prompt and opens the desktop app. Paste it in a new chat and return the observed label to Daily. Grok web is a separate manual handoff.
+
+A full draft and review normally takes two to four starts per task. The default is eight starts per local day, including failures. Set zero for manual handoffs only. This limit cannot cap tokens or charges. Interrupted work requires an explicit restart.
 
 Daily stores plain files in `~/Library/Application Support/SPIN Daily`. Keep credentials out of notes. Inspect each brief before sharing it. Project scoping organizes context and does not isolate system permissions.
 
