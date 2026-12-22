@@ -65,11 +65,56 @@ test('queue runs one turn at a time, revises once, checks evidence and stores re
   assert.ok(app.status().cards.every(x=>x.status==='review'));
   const m=call('history',{id:a}).missions[0];
   assert.equal(m.draft,'v2');
+  assert.equal(app.status().cards.find(c=>c.id===a).reviewRound,2);
   assert.equal(m.accepted_hash,m.history[3].hash);
   for(const j of m.history) {
     const outcome=JSON.parse(fs.readFileSync(path.join(home,'org/jobs',j.job+'.outcome.json')));
     assert.equal(outcome.draft_hash,j.hash);
   }
+});
+test('a capped rewrite can be corrected locally without overwriting review evidence or using another start',async t=>{
+  const prompts=[];
+  const {app,home,org,call,capture,run}=await fixture(t,async (provider,input)=>{
+    prompts.push(input);
+    return prompts.length===1?'First sentence. Second sentence.':'REVISE\nUse only one sentence.';
+  });
+  call('limit',{limit:2});
+  const id=capture('Studio needs one sentence. Return only the tip.');
+  run(id);
+  for(let i=0;i<6;i++)await tick();
+  assert.equal(prompts.length,2);
+  for (const prompt of prompts) {
+    assert.match(prompt,/explicit length, format and output-only requirements/);
+    assert.match(JSON.parse(prompt.split('\n').at(-1)).brief.acceptance,/Return only the requested content/);
+  }
+  const card=app.status().cards[0], {mission,draft}=card;
+  assert.equal(card.status,'blocked');
+  assert.match(card.reason,/rewrite and review need two/);
+  assert.equal(card.round,2);
+  assert.equal(card.reviewRound,1);
+  const before=call('history',{id}).missions;
+  const text='Select a project to see its recent commits.';
+  assert.throws(()=>call('correct',{id,mission:'stale',text}),/Reopen/);
+  assert.throws(()=>call('correct',{id,mission,text:draft}),/Make a correction/);
+  const saved=call('correct',{id,mission,text}).cards[0];
+  assert.equal(saved.localEdit,true);
+  assert.equal(saved.result,text);
+  assert.equal(saved.status,'review');
+  assert.equal(saved.phase,'blocked');
+  assert.deepEqual(call('history',{id}).missions,before);
+  assert.throws(()=>call('correct',{id,mission,text:'Replacement'}),/Reopen/);
+  assert.equal(call('previewPlan',{items:[{text:'Make a heading',parent:id,project:card.project}]})[0].packet.lastReturn,text);
+  app.close();
+  const restored=session({home,org,execute:async()=>assert.fail('Do not relaunch')});
+  t.after(()=>restored.close());
+  const [reopened]=restored.status().cards;
+  assert.equal(reopened.reviewRound,1);
+  assert.equal(reopened.result,text);
+  assert.equal(reopened.draft,draft);
+  restored.command({op:'return',id,text:'Subsequent reply'});
+  assert.equal(restored.status().cards[0].localEdit,false);
+  assert.equal(restored.command({op:'history',id}).previousReturns[0].localEdit,true);
+  assert.equal(restored.status().used,2);
 });
 test('preview check, malformed output, retry, limit and double rejection fail closed',async t=>{
   assert.throws(()=>answer('qa','Looks good'));

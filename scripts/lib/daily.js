@@ -140,7 +140,7 @@ async function commits(project) {
     return empty('Git could not read this checkout. Check folder access and run git log in the project.');
   }
 }
-const successText='Address the request with concrete next steps. Identify assumptions and anything still unverified.';
+const successText='Follow the requested length and format. Return only the requested content. For open-ended work, flag relevant assumptions and gaps.';
 const live=c=>['queued','running'].includes(c.status);
 const fresh=()=>({schema:1,cards:[],folders:[],jobs:[],missions:[],businesses:[],attempts:[],limit:8,paused:false});
 const lanes={'daily-write':{allowed_job_types:['implementation-worker']},'daily-check':{allowed_job_types:['read-only-worker']}};
@@ -159,11 +159,18 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   const job=m=>state.jobs.find(j=>j.id===m.current);
   const reserved=()=>state.cards.filter(live).reduce((sum,c)=>
     sum+(current(c)?.status==='qa'?1:2)-(c.status==='running'?1:0),0);
-  const status=()=>({projects:all(),runners,lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
-    cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
-      const m=current(c);
-      return {...c,phase:m?.status,round:m?.round,draft:m?.draft,feedback:m?.feedback};
-    })});
+  function status() {
+    // A revision advances the mission before the next writer starts. Attribute
+    // the feedback to the last completed review, including on older profiles.
+    const byId=new Map(state.missions.map(m=>[m.id,m])), reviews=new Map();
+    for (const j of state.jobs)
+      if (j.role==='qa' && j.status==='completed' && j.submission) reviews.set(j.mission_id,j.round);
+    return {projects:all(),runners,lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
+      cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
+        const m=byId.get(c.mission);
+        return {...c,phase:m?.status,round:m?.round,draft:m?.draft,feedback:m?.feedback,reviewRound:reviews.get(c.mission)};
+      })};
+  }
   function transaction(fn) {
     const previous=state;
     state=structuredClone(state);
@@ -394,9 +401,18 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           if (r.star!==undefined) c.star=!!r.star;
           if (r.reference!==undefined) c.reference=r.reference?value(r.reference,6500):'';
           log(c,'Updated'); break;
-        case 'return':
-          if (c.result) (c.previousReturns ||= []).push({text:c.result,received:c.updated});
-          c.result=value(r.text,24000); c.status='review'; c.reason=''; log(c,'Received handoff'); break;
+        case 'correct':
+        case 'return': {
+          const local=r.op==='correct', text=value(r.text,24000);
+          if (local) {
+            check(c.status==='blocked' && !c.result && current(c)?.draft && r.mission===c.mission,'Reopen the blocked draft first.');
+            check(text!==current(c).draft,'Make a correction before saving.');
+          }
+          if (c.result) (c.previousReturns ||= []).push({text:c.result,received:c.updated,localEdit:c.localEdit});
+          c.result=text; c.localEdit=local; c.status='review'; c.reason='';
+          delete c.limitRunner;
+          log(c,local?'Saved local correction':'Received handoff'); break;
+        }
         case 'handoff':
           c.status='waiting'; c.reason=''; c.destination=value(r.to,60); log(c,'Handed off to '+c.destination); break;
         case 'close':
@@ -422,11 +438,11 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     try {
       const request=transaction(()=>{
         const c=find(id), m=current(c), j=job(m);
-        if (used()>=state.limit) { block(c,'Daily limit reached before '+j.role+'.'); return; }
         if (j.role==='delivery' && m.round>1 && used()+reserved()>state.limit) {
-          block(c,'Revision needs two more starts. The daily limit reserves the other queued reviews.');
+          block(c,'The reviewer requested changes. A rewrite and review need two available starts under your daily limit.');
           return;
         }
+        if (used()>=state.limit) { block(c,'Daily limit reached before '+j.role+'.'); return; }
         j.runner=j.role==='delivery'?c.writer:c.reviewer;
         j.status='running'; j.started_at=now(); c.status='running';
         state.attempts.push({day:day(),job:j.id,runner:j.runner});

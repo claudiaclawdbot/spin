@@ -53,6 +53,8 @@ If the agent reports missing permissions, look for **Grok Build Computer Use** u
 
 ### Recover a blocked plan
 
+If a draft needs changes and you want to finish it yourself, open the blocked card and choose **Edit draft locally**. Check the feedback, change the text and select **Save for review**. This uses zero starts. The original draft and verdict remain in **Review history**. The correction appears separately and becomes the result for follow-ups. Check it before selecting **Mark complete**.
+
 **Signed in** confirms the CLI account. To check your remaining allowance, choose **Check usage** under **Agents & limits**. The link opens the provider’s own usage page. Daily cannot read the balance. If the sign-in check times out, choose **Recheck**.
 
 If a provider reports a usage limit, Daily blocks pending tasks that need it as a writer or reviewer. Other teams can continue. Wait for the reset or explicitly choose an available team. From **Plan report**, select **Review remaining tasks…**. Check the briefs and start count again. Daily does not purchase credits or automatically switch accounts. Account-level paid overage settings can still apply.

@@ -8,6 +8,8 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50007** lets you edit a blocked draft locally without starting another agent. The card keeps the original draft and labels the correction separately. Feedback shows the round that produced it, even if the next round was blocked.
+- New briefs respect explicit format and length requirements. Output-only requests no longer ask for a separate list of assumptions or next steps.
 - **Build 50006** adds **Check usage** for signed-in Claude Code and Codex accounts. A slow account check offers **Recheck**. A provider limit holds only tasks using that provider and shows the reset time when available.
 - Reuse a verified writer draft after a reviewer limit. Check the preview again, then resume one task or the remaining plan. Changed briefs require a new draft.
 - Defer project folder access until needed, isolate Claude text sessions from user hooks, and keep workspace shortcuts readable on narrow windows. The Grok check now explains how to recover after a Mac permission change.
