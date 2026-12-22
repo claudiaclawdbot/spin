@@ -15,6 +15,16 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var pending: [Data] = []
     var loaded = false
     var projects: [String:String] = [:]
+    let services = ["ChatGPT":"https://chatgpt.com/", "Claude":"https://claude.ai/", "Grok":"https://grok.com/",
+                    "install-codex":"https://developers.openai.com/codex/cli/",
+                    "install-claude":"https://code.claude.com/docs/en/quickstart",
+                    "install-omp":"https://github.com/can1357/oh-my-pi",
+                    "install-cursor":"https://cursor.com/download"]
+    let setupKeys = ["codex","claude","omp"]
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if loaded { web.evaluateJavaScript("window.dispatchEvent(new Event('spin-active'))",completionHandler:nil) }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -37,7 +47,7 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         window = NSWindow(contentRect:NSRect(x:0,y:0,width:min(screen.width-40,1280),height:min(screen.height-55,835)),
             styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         window.isReleasedWhenClosed = false
-        window.minSize = NSSize(width:920,height:600)
+        window.minSize = NSSize(width:800,height:540)
         window.title = "SPIN Daily"
         window.appearance = NSAppearance(named:.darkAqua)
         window.titlebarSeparatorStyle = .none
@@ -130,6 +140,10 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         switch op {
         case "smoke":
             if smoke {
+                for key in setupKeys {
+                    let path = root.appendingPathComponent("connect/"+key+".command").path
+                    if !FileManager.default.isExecutableFile(atPath:path) { return fail("Missing setup launcher") }
+                }
                 quitting = true
                 input.fileHandleForWriting.closeFile()
                 worker.waitUntilExit()
@@ -158,10 +172,24 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             guard let text=msg["text"] as? String else { return reply(false) }
             NSPasteboard.general.clearContents()
             reply(NSPasteboard.general.setString(text,forType:.string))
+        case "connect":
+            guard !smoke, let key=msg["key"] as? String, setupKeys.contains(key) else {
+                return reply(false,error:"Unknown setup request.")
+            }
+            let launcher=root.appendingPathComponent("connect/"+key+".command")
+            let terminal=URL(fileURLWithPath:"/System/Applications/Utilities/Terminal.app")
+            NSWorkspace.shared.open([launcher],withApplicationAt:terminal,configuration:.init()) { _,error in
+                reply(error == nil,error:error?.localizedDescription)
+            }
+        case "service":
+            guard !smoke, let key=msg["key"] as? String, let address=services[key], let url=URL(string:address)
+            else { return reply(false,error:"Unknown destination.") }
+            if NSWorkspace.shared.open(url) { reply() }
+            else { reply(false,error:"Unable to open the default browser.") }
         case "editor","spin":
             let url = URL(fileURLWithPath:op == "spin" ? "/Applications/SPIN.app" : "/Applications/Cursor.app")
             let done: (NSRunningApplication?,Error?)->Void = { _,error in reply(error == nil,error:error?.localizedDescription) }
-            if op == "spin" { NSWorkspace.shared.openApplication(at:url,configuration:.init(),completionHandler:done) }
+            if op == "spin" || msg["project"] == nil { NSWorkspace.shared.openApplication(at:url,configuration:.init(),completionHandler:done) }
             else if let id=msg["project"] as? String, let dir=projects[id] {
                 NSWorkspace.shared.open([URL(fileURLWithPath:dir,isDirectory:true)],withApplicationAt:url,configuration:.init(),completionHandler:done)
             } else { reply(false,error:"Select a connected folder first.") }
