@@ -138,6 +138,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   function command(r) {
     if (r.op==='owner') return ownerBrief();
     if (r.op==='state') return status();
+    if (r.op==='suggest') return route(value(r.text,24000),all());
     if (r.op==='refresh') { registered=projects(org); return status(); }
     if (r.op==='history') {
       check(find(r.id),'Unknown item');
