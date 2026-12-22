@@ -68,7 +68,7 @@ Click the agent in the bottom bar. **Install** opens the tool's setup guide when
 
 Daily checks again when you return. If setup is still in progress, choose **Agents & limits → Recheck agents** when it finishes. The workspace shortcuts open ChatGPT, Claude, Grok or Cursor without copying a brief. Browser sign-in and CLI sign-in are separate.
 
-**Check plan** means Daily found a saved Cursor login but could not verify this route. Run `cursor-agent about` and `cursor-agent models` to compare the account, tier and catalog. The automatic route requires Pro and a standard Grok 4.7, 4.6 or 4.5 identifier. It never picks Auto, a fast variant or a paid API fallback. If the tier is unknown or no supported model is listed, use **Hand off… → Grok Build** in the editor. Keep additional usage off in your provider settings. The CLI cannot reliably report every overage setting. Cursor may retain session history.
+**Check plan** means Daily could not verify the Cursor tier. **Check models** means Pro was confirmed but no supported model was available. Run `cursor-agent about` and `cursor-agent models` to compare the account, tier and catalog. The automatic route requires Pro and a standard Grok 4.7, 4.6 or 4.5 identifier. It skips Auto, explicit Fast and Max variants, and paid API fallback. Clients advertising speed overrides receive medium effort and Fast off for a base ID. Older clients can apply their own default speed. Check the provider’s usage settings. If the tier is unknown or no supported model is listed, use **Hand off… → Grok Build** in the editor. Keep additional usage off in your provider settings. The CLI cannot reliably report every overage setting. Cursor may retain session history.
 
 ### Project teams
 

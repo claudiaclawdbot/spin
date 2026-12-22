@@ -4,39 +4,63 @@
 const fs=require('node:fs');
 const path=require('node:path');
 const os=require('node:os');
-const families=['4.7','4.6','4.5'];
-function modelFor(catalog) {
-  const found=new Map();
-  for(const row of catalog.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').split(/\r?\n/)){
-    // Catalog IDs only. Don't infer access from a display name or use Auto.
-    const match=/^\s*(grok-4[.-]([765]))(?:\s|$)/i.exec(row);
-    if(match&&!/\b(?:max|fast|premium|extra|on.demand|unavailable|locked|upgrade)\b/i.test(row))
-      found.set('4.'+match[2],match[1]);
+// Only identifiers from a Grok catalog row may become arguments. Effort
+// variants are separate IDs in older clients. Never substitute a display name.
+const supported=/^grok-4[.-]([765])(?:-(medium|low|high|xhigh))?$/;
+const tuned='[effort=medium,fast=false]';
+function catalogRows(catalog){
+  return catalog.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g,'').split(/\r?\n/).map(line=>line.trim())
+    .map(line=>line.replace(/^(?:[•●○*✓✔➜❯>→-]|\d+[.)])\s+/u,''))
+    .filter(Boolean);
+}
+function modelFor(catalog,parameters=false) {
+  const found=[];
+  for(const row of catalogRows(catalog)){
+    const id=row.split(/\s+/)[0],match=supported.exec(id);
+    if(!match||/\b(?:max|premium|extra|on.demand|unavailable|locked|upgrade|paid)\b/i.test(row))continue;
+    if(/\bfast\b/i.test(row)&&!(parameters&&!match[2]&&/\bfast=false\b/i.test(row)))continue;
+    const score=Number(match[1])*10-['medium',undefined,'low','high','xhigh'].indexOf(match[2]);
+    found.push({score,id:id+(parameters&&!match[2]?tuned:'')});
   }
-  return found.get(families.find(v=>found.has(v)));
+  return found.sort((a,b)=>b.score-a.score)[0]?.id;
+}
+function catalogHint(catalog){
+  if(!catalog)return 'model list unavailable';
+  if(/no models available/i.test(catalog))return 'the CLI returned an empty model list';
+  // Return short public model identifiers, never the raw CLI response.
+  const rows=catalogRows(catalog);
+  const ids=[...new Set(rows.map(row=>row.match(/^(grok[-.][a-z0-9.-]{1,40})(?:\s|\[|$)/i)?.[1]).filter(Boolean))];
+  if(ids.length)return 'unsupported variants · '+ids.slice(0,5).join(', ');
+  return rows.some(x=>/\bgrok\b/i.test(x))?'unrecognized Grok model format':'no Grok model listed by this CLI';
 }
 async function inspect(read) {
-  const status=JSON.parse(await read(['status','--format','json'],true));
-  if(status.isAuthenticated!==true||status.hasAccessToken!==true||status.hasRefreshToken!==true ||
-     status.status!=='authenticated'||status.apiKey||status.hasApiKey||
-     status.authMethod&&!/^(oauth|browser)$/i.test(status.authMethod))
+  const raw=await read(['status','--format','json'],true).catch(e=>{
+    if(!e.killed&&e.stdout&&JSON.parse(e.stdout).isAuthenticated===false)return e.stdout;
+    throw e;
+  });
+  const status=JSON.parse(raw);
+  const api=s=>s.apiKey||s.hasApiKey||s.authMethod&&!/^(oauth|browser)$/i.test(s.authMethod);
+  if(status.isAuthenticated!==true||status.hasAccessToken!==true||status.hasRefreshToken!==true||
+     status.status!=='authenticated'||api(status))
     return {ready:false,detail:'Sign in to cursor-agent with your browser'};
   const pending=detail=>({ready:false,linked:true,detail});
   const [info,catalog,help]=await Promise.all([
     read(['about','--format','json'],true).then(JSON.parse).catch(()=>null),
-    read(['models'],true).catch(()=>''),read(['--help'])]);
-  const model=modelFor(catalog);
-  if(!info||!/^pro$/i.test(info.subscriptionTier||'')||info.hasApiKey||info.apiKey)
+    read(['models'],true).catch(e=>/authentication required/i.test((e.stderr||'')+(e.stdout||''))?null:''),read(['--help'])]);
+  if(catalog===null)return {ready:false,detail:'Cursor login expired · sign in again'};
+  const model=modelFor(catalog,help.includes('fast=false'));
+  if(!info||!/^pro$/i.test(info.subscriptionTier||'')||api(info))
     return pending('Cursor login found · Pro plan unconfirmed'+(model?'':' · no standard Grok model confirmed'));
   if([info,status].some(s=>s.onDemandUsageEnabled===true||s.additionalUsageEnabled===true||s.usageBasedPricingEnabled===true))
     return pending('Turn off additional usage in Grok Build before routing');
-  if(!model)return pending('Cursor Pro · no standard Grok model in the CLI catalog');
+  if(!model)return {...pending('Cursor Pro · '+catalogHint(catalog)),pro:true};
   if(['--mode','ask','--sandbox','--print','--output-format','--model','--workspace'].some(f=>!help.includes(f)))
     return pending('Update cursor-agent for read-only text tasks');
   return {ready:true,linked:true,model,detail:'Cursor Pro · '+model+' · account login'};
 }
 function invocation(model,home=os.homedir()) {
-  if(!model||modelFor(model)!==model)throw Error('No verified Grok model available.');
+  const base=model?.endsWith(tuned)?model.slice(0,-tuned.length):model;
+  if(!base||!supported.test(base)||modelFor(base,base!==model)!==model)throw Error('No verified Grok model available.');
   // Cursor's user hooks and MCP servers can receive prompts outside the CLI.
   for(const f of ['hooks.json','mcp.json'])
     if(fs.existsSync(path.join(home,'.cursor',f)))throw Error('Cursor hooks or MCP settings found. Use a manual handoff.');
@@ -57,7 +81,7 @@ function answer(raw,model,runnerError) {
   if(data?.is_error||data?.type==='error'||data?.subtype&&data.subtype!=='success')
     throw runnerError('grok',raw,1);
   if(data?.type!=='result'||data.is_error!==false||typeof data.result!=='string'||!data.result.trim()||
-     data.model&&data.model!==model) throw Error('Cursor did not confirm a valid Grok reply.');
+     data.model&&data.model!==model&&data.model!==model.split('[')[0]) throw Error('Cursor did not confirm a valid Grok reply.');
   return data.result;
 }
 module.exports={modelFor,inspect,invocation,answer};

@@ -81,7 +81,7 @@ async function probe(cwd,files=binaries()) {
       // A cold login check can wait for macOS Keychain. A timeout or a CLI
       // warning must never be mistaken for a signed-out account.
       const {stdout,stderr}=await run(file,args,{cwd,timeout:auth?30000:12000,maxBuffer:1024*1024,env:environment()});
-      return key==='grok'&&args[0]!=='models'||key==='claude' && auth?stdout:stdout+'\n'+stderr;
+      return (key==='grok'&&args[0]!=='models'||key==='claude'&&auth)?stdout:stdout+'\n'+stderr;
     };
     try {
       const version = await read(['--version']);

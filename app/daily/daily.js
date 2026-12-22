@@ -85,7 +85,7 @@ function connectionRows(){
 }
 function drawDock(){
   $('agents').innerHTML=board.runners.map(a=>{
-    const status=board.holds[a.key]?'On hold':a.linked&&!a.ready?'Check plan':a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
+    const status=board.holds[a.key]?'On hold':a.linked&&!a.ready?(a.pro?'Check models':'Check plan'):a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
     return button(signed(a)||a.linked||board.holds[a.key]||a.key==='omp'&&!board.routing.allowOMP?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
   }).join('')||button('settings','Checking agents…');
   const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
@@ -116,6 +116,10 @@ async function checkAgents(){
     draw(result);
     const a=board.runners.find(r=>r.key===setupKey);
     if (a?.key==='omp') setupKey='';
+    if(a?.linked&&!a.ready&&$('setupNote')){
+      $('setupNote').textContent=a.detail+'. Use Hand off… to continue in the editor. No automatic Grok task can start.';
+      setupKey='';
+    }
     if (a && signed(a)) {
       setupKey='';
       const message=names[a.key]+' sign-in detected';
@@ -452,7 +456,7 @@ function bindTeam(i,ready) {
     const warn=()=>{
       const notes=[];
       if(omp)notes.push('OMP can use an API account. Verify its configuration first.');
-      if([w.value,r.value,f.value].includes('grok'))notes.push('Cursor Pro · '+ready.find(a=>a.key==='grok')?.model+'. Text only. Cursor may retain history. Keep additional usage off.');
+      if([w.value,r.value,f.value].includes('grok'))notes.push('Cursor Pro · '+ready.find(a=>a.key==='grok')?.model+'. Text only. Cursor may retain history. Check speed and keep additional usage off.');
       if(f.value)notes.push('One switch per task. The backup receives the brief and any draft or feedback. Allow one extra start if a call fails.');
       else if(!omp)notes.push('A limit pauses affected work until you choose how to resume.');
       $('routeWarning-'+i).textContent=notes.join(' ');
@@ -495,7 +499,10 @@ async function previewPlan(group){
   const ready=runnerChoices().filter(a=>!plan.lead||signed(a));
   const n=rows.length, left=Math.max(0,board.limit-board.used-board.reserved);
   const reused=rows.filter(row=>row.packet.reviewDraft).length,minimum=2*n-reused;
-  const issue=rows.some(r=>r.route.manual)?'Save the plan and hand off computer use separately. Remove desktop tasks to start text reviews.':
+  const issue=plan.lead&&rows.some(r=>r.route.manual)?'Computer use requires a separate manual handoff. Edit the team briefs to continue.':
+    plan.lead&&!ready.length?'Connect a subscription account before starting a project team.':
+    plan.lead&&left<minimum?'This team needs at least '+minimum+' available starts. You have '+left+'.':
+    rows.some(r=>r.route.manual)?'Save the plan and hand off computer use separately. Remove desktop tasks to start text reviews.':
     plan.items.some(i=>!i.project)?'Pick a project for each task to run agents. You can still save to Inbox.':
     !ready.length?'Connect an agent first. You can still save or hand off manually.':
     left<minimum?'Too few starts available. Save the plan or reduce the number of tasks.':'';
@@ -516,7 +523,7 @@ function splitTeam(item){
   if(text.trim().length>600)throw Error('Shorten the objective to 600 characters before splitting it.');
   plan.lead={project,text};
   plan.items=['Outline the implementation plan and dependencies. State which facts support it.',
-    'Write a short risk assessment. Flag missing evidence and decisions for the owner.'].map(text=>({text,project,contextRequest}));
+    'Write a short risk memo. Flag missing evidence and decisions for the owner.'].map(text=>({text,project,contextRequest}));
   editPlan();
 }
 function beginPlan(items,fromCapture=true,note=''){

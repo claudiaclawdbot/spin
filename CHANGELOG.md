@@ -8,6 +8,8 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50012** distinguishes a missing Cursor subscription from a missing model. Daily recognizes standard effort variants and requests medium effort with Fast off when the client supports those settings.
+
 - **Build 50011** adds project routing preferences and two or three specialist assignments under a project lead. The lead only starts after the specialist results pass review and the receipts and scope match.
 - Grok Build text routing now checks the existing `cursor-agent` login for Pro and an eligible model before dispatch. An unconfirmed plan keeps the route unavailable. Desktop control still uses a manual handoff.
 

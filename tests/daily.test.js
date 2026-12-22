@@ -758,7 +758,11 @@ esac`,{mode:0o700});
   const [entry]=await probe(home,{grok:cli});
   assert.ok(entry.ready);assert.equal(entry.model,'grok-4.6');
   assert.equal(grok.modelFor(models+'\ngrok-4-7 - Grok 4.7'),'grok-4-7');
+  assert.equal(grok.modelFor('  • grok-4.7-high - Grok 4.7 High\ngrok-4.7-medium - Grok 4.7 Medium\ngrok-4.7-fast - Grok'), 'grok-4.7-medium');
+  assert.equal(grok.modelFor('grok-4.7 - Grok',true),'grok-4.7[effort=medium,fast=false]');
+  assert.equal(grok.modelFor('other - Grok 4.7\ngrok-4.7-fast - Fast\ngrok-4.7-max - Max'),undefined);
   assert.throws(()=>grok.invocation('auto',home),/verified/);
+  assert.throws(()=>grok.invocation('grok-4.7[fast=true]',home),/verified/);
   const task=grok.invocation(entry.model,home);
   try{
     assert.deepEqual(task.args,['--print','--mode','ask','--sandbox','enabled','--output-format','json','--model',entry.model,'--workspace',task.cwd]);

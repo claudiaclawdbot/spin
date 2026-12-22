@@ -22,7 +22,7 @@ function preferences(input={},project={}) {
 }
 function kind(text) {
   if(/\b(?:computer use|screen control|skydive|control my (?:mac|computer)|click (?:on|the)|open (?:my |the )?(?:browser|app)|take a screenshot)\b/i.test(text))return 'desktop';
-  if(/\b(?:e-?mails?|letters?|copywriting|newsletter|blog|press release|release notes?|copy|rewrite|proofread|tone|marketing|proposal|article|announcement|pitch|outreach)\b/i.test(text))return 'writing';
+  if(/\b(?:e-?mails?|letters?|memos?|copywriting|newsletter|blog|press release|release notes?|copy|rewrite|proofread|tone|marketing|proposal|article|announcement|pitch|outreach)\b/i.test(text))return 'writing';
   if(/\b(?:bugs?|fix|patch|code|coding|debug|refactor|pull request|pr|commit|repo|repository|api|sdk|implementation|typescript|javascript|python|tests?|database|cli|swift|frontend|backend|build|ci)\b/i.test(text))return 'engineering';
   return 'general';
 }
