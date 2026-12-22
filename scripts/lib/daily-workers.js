@@ -66,8 +66,8 @@ if (require.main===module) {
   try { setupInTerminal(process.argv[2]); }
   catch (e) { console.error(e.message); process.exitCode=1; }
 }
-async function probe(cwd) {
-  const entries = await Promise.all(Object.entries(binaries()).map(async ([key,file])=>{
+async function probe(cwd,files=binaries()) {
+  const entries = await Promise.all(Object.entries(files).map(async ([key,file])=>{
     const result = {key, installed:!!file, ready:false, detail:'Not installed'};
     if (!file) return result;
     const read = async args => {
@@ -87,8 +87,10 @@ async function probe(cwd) {
         result.detail='ChatGPT sign-in detected';
       } else {
         const status=await read(['auth','status']).catch(e=>e.stdout||'{}');
-        if (!JSON.parse(status.trim()).loggedIn) return {...result,detail:'Sign-in needed'};
-        result.detail='Signed in';
+        const account=JSON.parse(status.trim());
+        if (!account.loggedIn) return {...result,detail:'Sign-in needed'};
+        if (account.authMethod!=='claude.ai') return {...result,detail:'Claude.ai sign-in required'};
+        result.detail='Claude.ai sign-in detected';
       }
       result.ready=true;
     } catch { result.detail='CLI check failed'; }
@@ -114,10 +116,15 @@ function answer(role,raw) {
   if (!match) throw Error('Review lacked an explicit verdict and evidence.');
   return [match[1].toLowerCase(),match[2].trim()];
 }
-function execute(provider, input, cwd, signal) {
+async function execute(provider, input, cwd, signal) {
   if (!Object.hasOwn(options,provider)) throw Error('Unknown runner');
   const file=binaries()[provider];
   if (!file) throw Error('Runner is missing. Refresh agent status.');
+  if (provider!=='omp') {
+    const [account]=await probe(cwd,{[provider]:file});
+    if (!account.ready) throw Error(account.detail+'. Recheck Agents & limits before retrying.');
+  }
+  if(signal.aborted) throw Error('Stopped by owner');
   return new Promise((resolve,reject)=>{
     const child=spawn(file, options[provider], {cwd,detached:true,env:environment(),stdio:'pipe'});
     let output='', failure, timer, kill;
@@ -138,14 +145,26 @@ function execute(provider, input, cwd, signal) {
       if (output.length+data.length>65536) stop('Runner output exceeded the limit.');
       else output+=data;
     });
-    child.stderr.resume(); // Never store debug logs or credentials.
+    let hint='';
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data',chunk=>{
+      // Convert common failures to fixed messages. Never log provider output.
+      if (/usage limit|rate limit|out of credits|quota exceeded|429 Too Many Requests/i.test(chunk))
+        hint='Provider limit reached. Check your plan or wait for the reset.';
+      else if (!hint && /not logged in|login required|authentication failed|invalid token|401 Unauthorized/i.test(chunk))
+        hint='Sign in again under Agents & limits.';
+      else if (!hint && /unrecognized option|unexpected argument|unknown option/i.test(chunk))
+        hint='This CLI version does not support a required option. Check for an update.';
+      else if (!hint && /network error|connection refused|error sending request|failed to connect/i.test(chunk))
+        hint='Connection failed. Check network access before retrying.';
+    });
     child.stdin.on('error',()=>{});
     child.once('error',()=>stop('Could not start runner.'));
     child.once('close',code=>{
       clearTimeout(timer); clearTimeout(kill);
       signal.removeEventListener('abort',cancel);
       if (failure) return reject(failure);
-      if (code || code===null || !output.trim()) return reject(Error('Runner failed. Check sign-in, quota and connection before retrying.'));
+      if (code || code===null || !output.trim()) return reject(Error(hint||'Runner failed. Check sign-in, quota and connection before retrying.'));
       resolve(output);
     });
     if (signal.aborted) cancel();
