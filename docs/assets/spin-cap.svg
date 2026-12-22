@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">SPIN Daily propeller cap</title>
+  <defs>
+    <radialGradient id="crown" cx=".56" cy=".04" r=".92">
+      <stop stop-color="#ffbd51"/><stop offset=".38" stop-color="#ff8821"/>
+      <stop offset=".72" stop-color="#ff570a"/><stop offset="1" stop-color="#dc3106"/>
+    </radialGradient>
+    <linearGradient id="side" x1=".7" y1=".1" x2=".2" y2=".9">
+      <stop stop-color="#ff8e22"/><stop offset=".6" stop-color="#ff5308"/><stop offset="1" stop-color="#c42708"/>
+    </linearGradient>
+    <linearGradient id="brim" x1=".55" y1=".08" x2=".45" y2="1">
+      <stop stop-color="#14151c"/><stop offset=".52" stop-color="#343641"/><stop offset=".8" stop-color="#41434d"/><stop offset="1" stop-color="#1a1a24"/>
+    </linearGradient>
+    <linearGradient id="blade" x1=".1" y1="0" x2=".83" y2=".95">
+      <stop stop-color="#555967"/><stop offset=".45" stop-color="#292c37"/><stop offset="1" stop-color="#101119"/>
+    </linearGradient>
+    <linearGradient id="hub" x1="0" y1=".2" x2="1" y2=".8">
+      <stop stop-color="#ffbe4f"/><stop offset=".5" stop-color="#ff740e"/><stop offset="1" stop-color="#e53b02"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(4 6) scale(.967) rotate(-9 248 274)">
+    <path fill="#171820" d="M29 353c-2 55 88 94 184 93 91-1 181-50 184-96l-13-55-324 17Z"/>
+    <path fill="#070910" d="M32 365c17 39 86 56 152 56s137-21 174-53l-162 11z"/>
+    <path fill="url(#blade)" d="M205 68h16v68h-16z"/>
+    <g id="propeller">
+      <path fill="url(#blade)" d="M211 78C150 78 55 62 55 35 55 13 94 11 121 21c35 13 64 34 90 47zm4-10C276 67 371 83 371 110c0 22-39 24-66 14-35-13-64-34-90-47z"/>
+      <path fill="#fff" opacity=".16" d="M64 29C83 6 133 26 165 47 117 25 91 19 64 29m165 42c61 0 118 14 131 31-26-17-87-26-131-31"/>
+      <circle cx="213" cy="74" r="23" fill="#15161e"/>
+      <circle cx="213" cy="69" r="21" fill="url(#hub)"/>
+      <ellipse cx="211" cy="63" rx="10" ry="7" fill="#ffcb65"/>
+    </g>
+    <rect x="186" y="112" width="54" height="35" rx="17" fill="url(#blade)"/>
+    <path fill="url(#crown)" d="M29 353C29 213 95 125 213 125c101 0 181 87 184 225-57 0-122 9-186 26C130 398 63 392 29 369z"/>
+    <path fill="url(#side)" d="M29 353C29 213 95 125 213 125 122 160 101 278 121 386c-38 0-69-5-92-17z"/>
+    <path fill="#d94006" opacity=".45" d="M213 125c-15 31-25 97 0 243l-6 2c-24-134-12-217 6-245"/>
+    <path fill="#ffbd58" opacity=".36" d="M213 125c-12 28-20 120 5 242l-5 1c-25-146-15-212 0-243"/>
+    <path fill="#fff" opacity=".26" d="M217 126c73 0 133 54 157 121-30-62-78-111-157-121"/>
+    <path fill="#f54c05" d="M29 352c28 18 70 25 123 18 92-12 157-49 243-44l2 24c-57 0-122 9-186 26C130 398 63 392 29 369z"/>
+    <path d="M31 351c38 23 90 28 173 7 84-21 136-35 191-32" fill="none" stroke="#ffab47" stroke-width="3"/>
+    <g fill="#ac2c06" stroke="#ff9d39" stroke-width="3">
+      <circle cx="97" cy="224" r="8"/><circle cx="173" cy="206" r="8"/>
+    </g>
+    <path fill="#090b12" d="M146 394c35 13 74 32 125 50 73 26 145 21 199-9 23-13 24-29 4-41l-71-33-172-1z"/>
+    <path fill="url(#brim)" d="M120 387c80-2 179-62 275-61 11 22 49 47 79 68 18 13 15 23-8 35-33 17-82 25-130 18-76-10-145-46-216-60Z"/>
+    <path d="M164 387c64 10 152 54 223 47 27-2 56-10 74-20" fill="none" stroke="#9698a4" stroke-width="2" stroke-dasharray="7 7" opacity=".55" stroke-linecap="round"/>
+    <path fill="#fff" d="M241 233c5-19 20-30 42-30h61l-13 25h-50c-7 0-10 3-10 8 0 4 4 6 11 7l22 4c20 4 29 12 26 30-3 21-21 34-46 34h-66l14-26h53c8 0 12-3 12-8 0-3-3-5-11-7l-24-5c-17-3-25-14-21-32Z"/>
+  </g>
+</svg>
