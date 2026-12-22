@@ -18,16 +18,16 @@ Turn a chat into a project brief, hand it to an agent and bring the result back 
 
 ## Daily 5.0 Beta 1
 
-SPIN Daily is a local Mac companion for people working across multiple projects and AI tools. Open **Today** to see returned work, blockers and priorities. **Owner brief** summarizes what needs a decision without opening every conversation.
+SPIN Daily is a local Mac companion for people working across multiple projects and AI tools. In **Today**, Navigator puts returned work and blockers first. Review a result, delegate a task or hand it off directly from the list. Details open when you select an item. **Owner brief** summarizes decisions across projects.
 
 The original **SPIN for Mac** remains the OMP and cmux workspace. Each project has its own agent, context, job queue, handoffs and receipts. Navigator coordinates across those projects. The original runtime handles approvals and provider fallback. Daily can read registered projects and selected reports while keeping its own inbox and queue separate.
 
 | When you want to… | In Daily |
 | --- | --- |
-| Keep an idea from a long chat | Paste an excerpt or import a text file. Check the suggested project and press **⌘ Return**. |
+| Keep an idea from a long chat | Paste an excerpt or import a text file. Check the suggested project and pin count, then press **⌘ Return**. |
 | Stop repeating decisions | Pin a note to its project. A new brief can include four recent pins, up to 800 characters each. |
-| Continue in another tool | Copy the brief into ChatGPT, Claude or Grok, or open the project's folder in Cursor. Use **Add result** when the reply is ready. |
-| Get a second opinion | Choose an available writer and reviewer. Daily uses separate sessions and allows one revision. You decide when to mark the task complete. |
+| Continue in another tool | Choose **Hand off…** and **Copy & open**. Paste the brief in ChatGPT, Claude, Grok or Cursor. Use **Add result** when the reply is ready. |
+| Get a second opinion | **Delegate…** saves your task and previews its brief. Choose a writer and reviewer, then select **Start review cycle**. Daily uses separate sessions and allows one revision. |
 | Pick up tomorrow | Search with **⌘ K**, review **Needs you** or open the owner brief. |
 
 Daily imports only what you select. It does not sync chat histories. Capturing, searching and preparing a handoff use no model calls.
@@ -50,7 +50,7 @@ This development build is ad-hoc signed and not Apple-notarized. Verify the chec
 
 ### Agents, limits and privacy
 
-Open **Agents & limits** to check OMP, Codex and Claude Code on this Mac. Review the account and model before starting a task. Daily uses the CLI you choose for each role. OMP can route among its configured providers.
+Click **Sign in** beside Codex or Claude Code in the bottom bar. Finish in Terminal and your browser, then return to Daily. For OMP, choose **Set up** and use `/login` and `/model`. Daily checks OMP availability. Verify its provider and account yourself before starting work. **Agents & limits** includes a manual recheck, workspace shortcuts and the daily start limit.
 
 A full draft and review normally takes two to four starts. The default is eight starts per local day, including failures. Set zero for manual handoffs only. This limit cannot cap tokens or charges. Interrupted work requires an explicit restart.
 
