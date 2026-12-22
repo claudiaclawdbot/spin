@@ -21,7 +21,7 @@ const icons={
 };
 const icon=k=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
 const button=(op,label,cls='',data='')=>`<button class="${cls}" data-act="${op}" ${({back:1,dismiss:1,today:1,refresh:1})[op]?'aria-label="'+(op==='refresh'?'Refresh':'Close')+'"':''} data-key="${esc(data)}">${label}</button>`;
-const names={omp:'OMP',codex:'Codex',claude:'Claude Code'};
+const names={omp:'OMP',codex:'Codex',claude:'Claude Code',grok:'Grok Build'};
 const labels={today:'Today',inbox:'All work',review:'Needs you',waiting:'In progress',done:'Completed'};
 const stages={open:'Open',blocked:'Blocked',queued:'Queued',running:'Running',review:'Review',waiting:'Handed off',done:'Done'};
 const badge=c=>`<span class="pill ${c.status}">${c.status==='done'&&c.filed?'Filed':c.status==='running'?(c.phase==='qa'?'Reviewing':'Drafting'):stages[c.status]}</span>`;
@@ -74,17 +74,18 @@ function tile(p){
 let projectOpen=false, routeTimer, routeID=0, setupKey='', checking, saving=false;
 const signed=a=>a.ready&&a.key!=='omp';
 const agentAction=a=>!a.installed?'Install':a.detail?.startsWith('CLI check')?'Recheck':a.key==='omp'?'Set up':a.ready?'Account':'Sign in';
-const usageButton=key=>['claude','codex'].includes(key)?button('service','Check usage '+icon('open'),'accent small','usage-'+key):'';
+const usageButton=key=>['claude','codex','grok'].includes(key)?button('service','Check usage '+icon('open'),'accent small','usage-'+key):'';
 const dot=a=>`<i class="dot ${signed(a)?'on':a.installed?(a.key==='omp'?'check':'off'):''}" aria-hidden="true"></i>`;
 function connectionRows(){
   return board.runners.map(a=>`<div class="row agent">${dot(a)}<div class="grow">
-    <strong>${names[a.key]}</strong> <small>${esc(a.detail)} ${a.version?' · '+esc(a.version):''}</small></div>
+    <strong>${names[a.key]}</strong> <small>${esc(a.detail)} ${a.version?' · '+esc(a.version):''} · ${board.providerStarts[a.key]||0} starts</small>
+    ${board.holds[a.key]?'<small class="danger">'+esc(board.holds[a.key].message)+'</small>'+button('releaseHold','Allow again after reset','quiet small',a.key):''}</div>
     ${signed(a)?usageButton(a.key):''}${button('connect',signed(a)?'Sign in again':agentAction(a),'quiet small',a.key)}</div>`).join('')||'<p>Checking installed agents…</p>';
 }
 function drawDock(){
   $('agents').innerHTML=board.runners.map(a=>{
-    const status=signed(a)?'Signed in':agentAction(a);
-    return button(signed(a)?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
+    const status=board.holds[a.key]?'On hold':a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
+    return button(signed(a)||board.holds[a.key]||a.key==='omp'&&!board.routing.allowOMP?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
   }).join('')||button('settings','Checking agents…');
   const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
   $('queue').innerHTML=button('settings',`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
@@ -93,7 +94,9 @@ function drawDock(){
 }
 function optionsPanel(){
   modal('Agents & limits',`<div id="connections">${connectionRows()}</div>
-    <div class="box" id="setupNote">${setupKey?setupText(setupKey):'Sign-in opens the selected tool in Terminal. OMP manages its own provider and model. Check your account and quota before starting.'}</div>
+    <div class="row between wrap"><small>${board.routing.allowOMP?'Manual OMP enabled':'Signed-in accounts only'} · ${board.routing.handoff?'Suggest backup':'Stop on limits'}</small>${button('routing','Task routing…','primary small')}</div>
+    ${board.providerStarts.floor?'<small>'+board.providerStarts.floor+' floor requests today. Further floor activity is counted separately.</small>':''}
+    <div class="box" id="setupNote">${setupKey?setupText(setupKey):'Sign-in opens the provider’s own CLI in Terminal. Check plan usage and extra credits with the provider.'}</div>
     <div class="row between"><h3>Open a workspace</h3>${button('recheck',icon('refresh')+' Recheck agents','accent small')}</div>
     <div class="row wrap">${['ChatGPT','Claude','Cursor','Grok'].map(key=>button('launch',(key==='Cursor'?'Grok Build / Cursor':key==='Grok'?'Grok web':key)+icon('open'),'quiet grow',key)).join('')}</div>
     <p>These shortcuts open the app or website without sending a brief. Signing in to a website does not connect its CLI.</p>
@@ -103,6 +106,7 @@ function optionsPanel(){
     ${button('setLimit','Save limit','primary')}`);
 }
 function setupText(key){
+  if(key==='grok')return 'Complete the Grok browser login for Daily’s separate CLI profile. Desktop sign-in is separate. Recheck agents after returning.';
   return key==='omp'?'In OMP, enter /login to connect a provider, then /model to choose a model. Daily can check the CLI but cannot verify which account OMP will use.':
     'Finish '+names[key]+' sign-in in Terminal and your browser. Return here to recheck. Never paste a login code into Daily.';
 }
@@ -151,10 +155,11 @@ function hint(){
         $('route').hidden=false;
         return;
       }
-      const id=result.items[0].project;
+      const {project:id,route}=result.items[0];
       if (token!==routeID) return;
       const p=project(id),count=p?Math.min(4,items(id).filter(c=>c.pin&&c.text!==text).length):0;
-      $('route').textContent=(p?('Saving to '+p.name+(count?' · '+count+' recent pin'+(count===1?'':'s')+' available for the brief':'')):'Saving to Inbox · choose a project to include its notes')+' · Local preview';
+      $('route').textContent=(p?('Saving to '+p.name+(count?' · '+count+' recent pin'+(count===1?'':'s')+' available for the brief':'')):'Saving to Inbox · choose a project to include its notes')+' · '+
+        (route.manual?'Grok Build handoff':route.writer?names[route.writer]+' → '+names[route.reviewer]:'Choose a team at preview')+' · Local preview';
       $('route').hidden=false;
     } catch (err) { if (token===routeID) toast(err.message); }
   },180);
@@ -237,6 +242,8 @@ function drawSide(){
     detail.innerHTML=panelHeader('Work item','back')+`<div class="stack">
       <div class="row between">${badge(c)}<small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}</small></div>
       <div class="copy">${esc(c.text)}</div>
+      ${c.writer&&c.reviewer?'<small>'+esc(names[c.writer])+' → '+esc(names[c.reviewer])+' · Writer and reviewer</small>':''}
+      ${c.handoffNote?'<p class="box">'+esc(c.handoffNote)+'</p>':''}
       ${c.reason?`<p class="box danger">${esc(c.reason)}</p>`:''}
       ${c.status==='done'&&c.filed?'<small>Navigator filed this internal draft after the review passed. No external action was taken.</small>':''}
       ${c.status==='blocked'?usageButton(c.limitRunner):''}
@@ -390,25 +397,61 @@ async function briefing(info,focus=[],question=''){
     (question?button('asTask','Treat this as a task…','quiet',scope):''),tail);
 }
 function runnerChoices(){
-  // Use a verified account when available. Never infer OMP login from --help.
-  return board.runners.filter(a=>a.ready).sort((a,b)=>Number(signed(b))-Number(signed(a)));
+  return board.runners.filter(a=>a.ready&&!board.holds[a.key]&&(a.key!=='omp'||board.routing.allowOMP));
 }
 const filingOption=()=>`<label class="fileOption"><input type="checkbox" id="autoFile"><span>Let Navigator file passing internal drafts
-  <small>Moves verified drafts to Completed. Blockers and manual replies still need you. Nothing is sent or published.</small></span></label>`;
-function chooseTeam(ready){
-  if (!ready.length) return;
-  for (const lane of ['writer','reviewer']) {
-    const prior=board.lastTeam?.[lane];
-    const available=ready.find(a=>a.key===prior);
-    const fallback=ready.find(a=>lane==='reviewer'&&a.key!==$('writer').value&&signed(a))||ready[0];
-    $(lane).value=(available||fallback).key;
-  }
-  const warn=()=>{
-    $('routeWarning').hidden=![$('writer').value,$('reviewer').value].includes('omp');
-    $('routeWarning').textContent='OMP can use a configured API account. Verify its provider and model in Set up before starting.';
+  <small>Moves verified drafts to Completed. A handoff to the same account for both roles stays in review.</small></span></label>`;
+const accountKeys=['codex','claude','grok'];
+const choice=(value,label,selected)=>`<option value="${esc(value)}" ${selected===value?'selected':''}>${esc(label)}</option>`;
+function routingPanel(){
+  const p=board.routing;
+  const select=(key,label)=>`<label>${label}<select id="pref-${key}">${key==='review'?choice('other','Another account',p[key]):''}${accountKeys.map(k=>choice(k,names[k],p[key])).join('')}</select></label>`;
+  modal('Task routing',`<p>Navigator reads each task locally. Review the actual team before starting. Sign-in checks cannot measure remaining quota or stop provider overages.</p>
+    <div class="roleGrid">${select('engineering','Code & engineering')+select('writing','Writing & messages')+select('general','Planning & analysis')+select('review','Preferred reviewer')}</div>
+    ${select('advisor','Navigator advisor · optional, runs only when asked')}
+    <label class="fileOption"><input type="checkbox" id="pref-handoff" ${p.handoff?'checked':''}><span>Suggest the other account as backup
+    <small>Preselect a one-time switch on a usage limit for two signed-in accounts. You can change it before each start. Failed attempts count.</small></span></label>
+    <label class="fileOption"><input type="checkbox" id="pref-omp" ${p.allowOMP?'checked':''}><span>Allow manual OMP selection & floor reports
+    <small>Uses OMP’s own provider and billing settings. API charges are possible. Never used as a backup.</small></span></label>
+    <div class="box"><b>Computer use</b><p>Navigator prepares a handoff to Grok Build in the editor. You decide what to send and control the screen session.</p></div>
+    <div class="row wrap actions">${button('settings','Back','quiet')+button('saveRouting','Save routing','primary grow')}</div>`);
+}
+function teamFields(route,i,ready){
+  if(route.manual)return '<p class="box">Computer use needs a Grok Build handoff. Save this task, then choose Hand off…</p>';
+  if(!ready.length)return '';
+  const select=(role,title)=>`<label>${title}<select id="${role}-${i}">${route[role]?'':choice('','Select account','')}${ready.map(a=>choice(a.key,names[a.key],route[role])).join('')}</select></label>`;
+  return `<div class="team"><small>${esc(route.label)}${route.writer&&route.writer!==route.preferred?' · '+esc(names[route.preferred])+' unavailable':''}</small>
+    <div class="roleGrid">${select('writer','Writer')+select('reviewer','Reviewer')}</div>
+    <label>On a usage limit<select id="fallback-${i}"></select></label>
+    <small id="routeWarning-${i}"></small></div>`;
+}
+function readTeam(i){
+  return {writer:$('writer-'+i)?.value,reviewer:$('reviewer-'+i)?.value,fallback:$('fallback-'+i)?.value||''};
+}
+function bindTeam(i,ready) {
+  const w=$('writer-'+i),r=$('reviewer-'+i),f=$('fallback-'+i);
+  if(!w||!r||!f)return;
+  const update=(init=false)=>{
+    const pair=w.value&&r.value&&w.value!==r.value;
+    const omp=[w.value,r.value].includes('omp');
+    const selected=pair&&init&&board.routing.handoff?'pair':'';
+    const backup=ready.filter(a=>signed(a)&&![w.value,r.value].includes(a.key));
+    f.innerHTML=choice('','Stop and keep progress',selected)+
+      (omp||!w.value||!r.value?'':(pair?choice('pair','Switch to the other selected account',selected):'')+
+        backup.map(a=>choice(a.key,'Switch to '+names[a.key],selected)).join(''));
+    f.disabled=f.options.length===1;
+    const warn=()=>{
+      const notes=[];
+      if(omp)notes.push('OMP can use an API account. Verify its configuration first.');
+      if([w.value,r.value,f.value].includes('grok'))notes.push('Grok CLI can retain session history. Text only.');
+      if(f.value)notes.push('One switch per task. The backup receives the brief and any draft or feedback. Allow one extra start if a call fails.');
+      else if(!omp)notes.push('A limit pauses affected work until you choose how to resume.');
+      $('routeWarning-'+i).textContent=notes.join(' ');
+    };
+    f.onchange=warn;warn();
   };
-  $('writer').onchange=$('reviewer').onchange=warn;
-  warn();
+  w.onchange=r.onchange=()=>update();
+  update(true);
 }
 function collectPlan(){
   plan.items=plan.items.map((item,i)=>({...item,text:$('task'+i).value,project:$('project'+i).value}));
@@ -435,24 +478,21 @@ async function previewPlan(group){
     ${assignmentLink(board.cards.find(c=>c.id===duplicate.existing))}${button('editPlan','Back to plan','quiet')}`);
   plan.packets=rows.map(r=>r.packet);
   const ready=runnerChoices();
-  const choices=ready.map(a=>`<option value="${a.key}">${names[a.key]}</option>`).join('');
   const n=rows.length, left=Math.max(0,board.limit-board.used-board.reserved);
   const reused=rows.filter(row=>row.packet.reviewDraft).length,minimum=2*n-reused;
-  const issue=plan.items.some(i=>!i.project)?'Pick a project for each task to run agents. You can still save to Inbox.':
+  const issue=rows.some(r=>r.route.manual)?'Save the plan and hand off computer use separately. Remove desktop tasks to start text reviews.':
+    plan.items.some(i=>!i.project)?'Pick a project for each task to run agents. You can still save to Inbox.':
     !ready.length?'Connect an agent first. You can still save or hand off manually.':
     left<minimum?'Too few starts available. Save the plan or reduce the number of tasks.':'';
   modal('Review plan',`<p>Each writer and reviewer sees only its own brief. Check each one before starting.</p>
-    ${ready.length?`<div class="row"><label class="grow">Writer<select id="writer">${choices}</select></label>
-      <label class="grow">Reviewer<select id="reviewer">${choices}</select></label></div>`:''}
-    <p id="routeWarning" class="box warn" hidden></p>
     ${reused?'<p>'+reused+' saved '+(reused===1?'draft goes':'drafts go')+' straight to review. A revision may still use the selected writer.</p>':''}
     <p>${esc(issue||('Allow '+minimum+' to '+(minimum+2*n)+' starts including revisions. '+left+' available after queued work. Provider charges may apply. '+(left<minimum+2*n?'A revision may hit the limit.':'')))}</p>
-    ${rows.map(({packet},i)=>`<div class="assignment"><span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
-      <div class="copy box">${esc(human(packet))}</div></details></div>`).join('')}
+    ${rows.map(({packet,route},i)=>`<div class="assignment"><span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
+      <div class="copy box">${esc(human(packet))}</div></details>${issue?'':teamFields(route,i,ready)}</div>`).join('')}
     ${issue?'':filingOption()}
     <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+button('commitPlan','Save plan','quiet grow','save')}
       ${issue?button('settings','Agents & limits','primary grow'):button('commitPlan',board.paused?'Queue plan':(n===1?'Start review':'Start '+n+' reviews'),'primary grow','start')}</div>`);
-  chooseTeam(ready);
+  if(!issue)rows.forEach((_,i)=>bindTeam(i,ready));
 }
 function beginPlan(items,fromCapture=true,note=''){
   plan={items,note,source:fromCapture?$('source').value:'Idea',original:fromCapture?$('capture').value:null};
@@ -463,7 +503,7 @@ async function commitPlan(key){
   saving=true;
   try {
     const res=await call('commitPlan',{action:key,group:plan.group,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
-      writer:$('writer')?.value,reviewer:$('reviewer')?.value,autoFile:$('autoFile')?.checked});
+      teams:key==='start'?plan.packets.map((_,i)=>readTeam(i)):undefined,autoFile:$('autoFile')?.checked});
     if($('capture').value===plan.original) {$('capture').value='';$('source').value='Idea';}
     $('modal').close();
     board=res; navigate('today');
@@ -529,6 +569,7 @@ async function showDepartment(id,keys=[]) {
     <div class="copy box">${esc(data.summary||'No project report yet. Select a project guide or set a goal to give the next agent direction.')}</div>
     <div class="row wrap">${data.target&&board.cards.some(c=>c.id===data.target)?button('jump','View task','quiet',data.target):''}
       ${button('briefScope','Decisions','accent small',id)}${button('recent','Changes','accent small',id)}${button('pins','Memory','accent small',id)}</div>
+    ${data.canRequest&&!data.request?'<small>OMP requests are off. Enable manual OMP in Task routing to use the floor.</small>':''}
     ${data.request?`<div class="row between wrap"><small>${esc(stop||'The installed OMP floor can check this project directly.')}</small>
       ${!stop?button('floorPreview','Request status…','quiet small'):''}</div>`:''}
     <div class="stack"><b>Supporting documents</b>
@@ -565,14 +606,14 @@ async function previewAdvice(){
   const includeReports=$('includeReports').checked;
   const packet=await call('advicePreview',{question,project,includeReports});
   adviceRequest={question,project,includeReports,version:packet.version};
-  const ready=runnerChoices().filter(r=>['claude','codex'].includes(r.key));
+  const ready=runnerChoices().filter(signed);
   const reason=board.navigator.thinking||board.paused||board.cards.some(active)?'The queue must be idle and unpaused.':
-    board.limit<=board.used?'Daily limit reached.':!ready.length?'Sign in to Claude Code or Codex first.':'';
+    board.limit<=board.used?'Daily limit reached.':!ready.length?'Choose an available signed-in account in Agents & limits.':'';
   modal('Navigator preview',`<b>${packet.included} of ${packet.total} projects · ${packet.bytes.toLocaleString()} of 8,192 bytes</b>
     ${packet.included<packet.total?'<p class="box warn">Only the projects listed below fit. Narrow the scope to include another project.</p>':''}
     <div class="box copy" id="advisorPacket">${esc(packet.prompt)}</div>
-    ${reason?'<p>'+reason+'</p>':'<label>Advisor<select id="advisor">'+ready.map(r=>'<option value="'+r.key+'">'+names[r.key]+'</option>').join('')+'</select></label>'}
-    <p>One start. Provider usage or charges may apply. Advice cannot start work. Only the latest recommendation is saved locally.</p>
+    ${reason?'<p>'+reason+'</p>':'<label>Advisor<select id="advisor">'+ready.map(r=>choice(r.key,names[r.key],board.routing.advisor)).join('')+'</select></label>'}
+    <p>One start. Provider usage or charges may apply. Advice cannot start work. Grok CLI can retain its own history. Daily keeps the latest recommendation.</p>
     <div class="row wrap actions">${button('editQuestion','Back','quiet')}${reason?button('settings','Agents & limits','quiet grow'):button('advise','Get recommendation','primary grow')}</div>`);
 }
 
@@ -794,6 +835,15 @@ async function action(op,key) {
     }
     case 'launch':return launch(key,project(view));
     case 'service':return call('service',{key});
+    case 'routing':return routingPanel();
+    case 'saveRouting':{
+      const policy=Object.fromEntries(['engineering','writing','general','review','advisor'].map(k=>[k,$('pref-'+k).value]));
+      policy.handoff=$('pref-handoff').checked;
+      policy.allowOMP=$('pref-omp').checked;
+      draw(await call('routing',{policy}));optionsPanel();return toast('Routing saved. No agents started.');
+    }
+    case 'releaseHold':
+      draw(await call('releaseHold',{key}));optionsPanel();return toast('Account available for new work. Resume blocked tasks from their briefs.');
     case 'setLimit':
       if (!$('limit').reportValidity()) return;
       await change('limit',{limit:Number($('limit').value)});
@@ -820,12 +870,11 @@ async function action(op,key) {
       return modal('Recent project context',`<p>Only attach information appropriate for this task. This snapshot stays with the task until removed.</p><div class="copy box">${esc(prepared)}</div>${button('attach','Attach snapshot','primary')}`);
     case 'attach':return change('update',{reference:prepared});
     case 'handoff':case 'prepare': {
-      const {packet}=await call('brief',{id});
+      const {packet,route}=await call('brief',{id});
       if (card()?.id!==id) return;
       prepared=packet;
       const ready=runnerChoices();
-      const choices=ready.map(a=>`<option value="${a.key}">${names[a.key]}</option>`).join('');
-      if(op==='handoff'){
+      if(op==='handoff'||route.manual){
         modal('Hand off this task',`<div class="copy box">${esc(human(packet))}</div>
           <label>Destination<select id="destination"><option>ChatGPT</option><option>Claude</option><option>Grok Build</option><option>Cursor</option><option value="Grok">Grok web</option><option>OMP</option></select></label>
           <p id="handoffHelp"></p>
@@ -839,20 +888,20 @@ async function action(op,key) {
             'Copy & open launches '+(['Cursor','Grok Build'].includes(to)?(c.project?'the project in '+to:to):to+' in your browser')+' and tracks the handoff. Paste the brief yourself. No message is sent automatically.';
         };
         if (['ChatGPT','Claude','Cursor','Grok Build','Grok','OMP'].includes(c.source)) dest.value=c.source;
+        if(route.manual)dest.value='Grok Build';
         dest.onchange();return;
       }
       const left=Math.max(0,board.limit-board.used-board.reserved),minimum=packet.reviewDraft?1:2;
       modal('Draft & review',`<div class="copy box">${esc(human(packet))}</div>
-        ${ready.length?`<div class="row"><label class="grow">Writer<select id="writer">${choices}</select></label><label class="grow">Reviewer<select id="reviewer">${choices}</select></label></div>`:'<p>Connect an agent or use a manual handoff.</p>'}
+        ${ready.length?teamFields(route,0,ready):'<p>Connect an agent or use a manual handoff.</p>'}
         <p>${packet.reviewDraft?'Send the saved draft straight to the reviewer. A requested revision may use the selected writer and one more review.':'Both sessions receive this brief. A review takes two to four starts, including one possible revision.'} Provider usage or charges may apply.</p>
-        <p id="routeWarning" class="box warn" hidden></p>
         <p>${left} ${left===1?'start':'starts'} available after queued work. ${left<minimum?'Daily limit too low for this run.':left<minimum+2?'A revision could exceed your limit.':''} ${board.paused?'Queue is paused.':''}</p>
         ${ready.length&&left>=minimum&&!c.pin&&!c.result?filingOption():''}
         <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('settings','Agents & limits','quiet grow')}
         ${ready.length&&left>=minimum?button('run',board.paused?'Queue for later':packet.reviewDraft?'Review saved draft':'Start review cycle','primary grow'):''}</div>`);
-      chooseTeam(ready);return;
+      bindTeam(0,ready);return;
     }
-    case 'run':return change('run',{preview:JSON.stringify(prepared),writer:$('writer').value,reviewer:$('reviewer').value,autoFile:$('autoFile')?.checked});
+    case 'run':return change('run',{preview:JSON.stringify(prepared),...readTeam(0),autoFile:$('autoFile')?.checked});
     case 'justCopy':await copy(human(prepared));return $('modal').close();
     case 'sendCopy':case 'copyOpen': {
       const to=$('destination').value;
@@ -877,7 +926,7 @@ async function action(op,key) {
       const records=await call('history',{id});
       return modal('Review history',[
         ...records.missions.slice().reverse().map(m=>`<div class="assignment stack"><b>${esc(m.status)} · round ${m.round}</b>
-        ${m.history.map(j=>`<p>Round ${j.round} · ${j.project==='daily-write'?'Writer':'Reviewer'} · ${esc(j.verdict||j.status)}${j.findings?' · '+esc(j.findings):''}</p>`).join('')}
+        ${m.history.map(j=>`<p>Round ${j.round} · ${j.project==='daily-write'?'Writer':'Reviewer'} · ${j.runner?esc(names[j.runner]||j.runner)+' · ':''}${esc(j.verdict||j.status)}${j.findings?' · '+esc(j.findings):''}</p>`).join('')}
         ${m.draft?'<div class="copy box">'+esc(m.draft)+'</div>':''}</div>`),
         ...records.previousReturns.slice().reverse().map(v=>`<div class="stack"><small>${resultLabel(v)} · ${short(v.received)}</small><div class="copy box">${esc(v.text)}</div></div>`)
       ].join('')||'<p>No earlier results. The latest result is on the card.</p>');

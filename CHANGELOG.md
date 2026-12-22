@@ -8,6 +8,10 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50010** suggests a separate writer and reviewer for each assignment. Choose your preferred engineering, writing, planning and advisor accounts in **Agents & limits → Task routing**.
+- Daily defaults to signed-in providers. OMP is an explicit choice. Grok Build text tasks use a separate browser login through the official CLI. Computer use remains a supervised handoff.
+- Authorize one switch per task on a reported usage limit. The replacement reviewer can reuse a verified draft. See provider holds and starts in **Agents & limits** and the actual provider in review history.
+
 - **Build 50009** adds dated project briefs, on-demand document excerpts and separate proposed assignments for idle projects. Navigator distinguishes reports older than 14 days from current work.
 - Share a selected passage from an approved result with another project. Preview the receiving brief before starting either worker. Optional advisor summaries now include short progress reports when selected.
 - Request a fresh status from an eligible OMP project with explicit confirmation. Paused floors stay paused. Navigator checks the job outcome and receipt before displaying a returned report.

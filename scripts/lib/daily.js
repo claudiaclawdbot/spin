@@ -10,6 +10,7 @@ const missions = require('./mission');
 const workers = require('./daily-workers');
 const navigator = require('./daily-navigator');
 const context = require('./daily-context');
+const routing = require('./daily-routing');
 const {brief} = require('./brief');
 const {jobNeedsAttention} = require('./job-attention');
 const now = () => new Date().toISOString();
@@ -168,6 +169,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   const used=()=>state.attempts.filter(a=>a.day===day()).length;
   const current=c=>state.missions.find(m=>m.id===c.mission);
   const job=m=>state.jobs.find(j=>j.id===m.current);
+  const policy=()=>routing.preferences(state.routing);
+  const recommend=packet=>routing.recommend(packet.objective,runners,policy(),state.holds);
   const snapshot=()=>navigator.monitor(all(),state.cards,state.seen,state.directions,state.missions);
   const reserved=()=>state.cards.filter(live).reduce((sum,c)=>
     sum+(current(c)?.status==='qa'?1:2)-(c.status==='running'?1:0),0);
@@ -178,7 +181,9 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     for (const j of state.jobs)
       if (j.role==='qa' && j.status==='completed' && j.submission) reviews.set(j.mission_id,j.round);
     const watch=snapshot();
-    return {projects:all(),runners,lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
+    const providerStarts={},today=day();
+    for(const a of state.attempts)if(a.day===today)providerStarts[a.runner]=(providerStarts[a.runner]||0)+1;
+    return {projects:all(),runners,providerStarts,routing:policy(),holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
       navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
       cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
         const m=byId.get(c.mission);
@@ -245,7 +250,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         (d.partial?' · Excerpt':''),d.text].join('\n'))].filter(Boolean).join('\n\n');
     check(reference.length<=6500,'Choose a shorter selection.');
     return {summary,records,reference,goal:row.goal,proposal:context.recommend(row),target:row.target,
-      version:context.hash([id,p.dir,row.stamp,records]),request:p.canRequest?context.request:undefined,
+      version:context.hash([id,p.dir,row.stamp,records]),canRequest:p.canRequest,request:p.canRequest&&policy().allowOMP?context.request:undefined,
       requestVersion:context.hash([id,p.dir,row.stamp]),floorPaused:p.floorPaused,running:p.running};
   }
   function priorities(scope) {
@@ -280,6 +285,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   function requestReport(r) {
     registered=projects(org);
     const p=registered.find(x=>x.id===r.project);
+    check(policy().allowOMP,'Enable OMP in Agents & limits first. Floor usage is billed separately.');
     check(p?.canRequest,'Choose a registered project that allows read-only reports.');
     check(!p.floorPaused&&!state.paused,'Workspace paused. No job was queued.');
     check(!stopped&&!active&&!state.cards.some(live)&&!p.running,'Wait for the queue and project to be idle.');
@@ -309,7 +315,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       notes:memory, reference:c.reference || undefined, lastReturn:(c.result||(current(c)?.status==='accepted' && current(c).draft)||c.prior||undefined)?.slice(0,4096)};
     const m=c.limitRunner && c.status==='blocked' && current(c);
     if (m?.draft && job(m)?.role==='qa' && digest(JSON.stringify(brief))===m.briefHash) {
-      const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery');
+      const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery' && j.status==='completed');
       check(writer?.status==='completed' && /^mission-[a-f0-9-]+$/.test(writer.id),'Missing writer evidence.');
       const receipt=load(path.join(home,'org','jobs',writer.id+'.outcome.json'),null);
       const hash=digest(m.draft);
@@ -322,7 +328,12 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   }
   function queue(c,r) {
     check(c.status!=='done','Reopen this item first.');
-    for (const k of [r.writer,r.reviewer]) check(runners.some(a=>a.key===k && a.ready),'Check agent availability.');
+    check(!active?.advisor,'Wait for the current recommendation.');
+    const team=routing.validate(r,runners,policy(),state.holds);
+    check(routing.kind(c.text)!=='desktop','Use an explicit Grok Build handoff for computer use.');
+    c.fallback=team.fallback;
+    delete c.switched;
+    delete c.handoffNote;
     const hits=matches(c.text,all());
     check(!hits.length || hits.length===1 && hits[0].id===c.project,'Review the project names before delegating.');
     const next=packet(c);
@@ -407,7 +418,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   }
   function canFile(c,m,review) {
     if(!c.autoFile||c.pin||c.result||m.status!=='accepted'||review.submission?.verdict!=='pass') return false;
-    const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery');
+    const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery' && j.status==='completed');
+    if(c.switched&&writer?.runner===review.runner)return false;
     const hash=digest(m.draft);
     // Rebuild the original context without substituting the new result.
     const fresh=packet({...c,mission:undefined,prior:c.packet.lastReturn});
@@ -439,9 +451,15 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     }
     if (r.op==='owner') return ownerBrief();
     if (r.op==='state') return status();
-    if (r.op==='ask') return analyze(value(r.text,24000),all(),r.project);
-    if (r.op==='previewPlan') return r.group?openGroup(r.group).map(c=>({packet:packet(c)})):
-      assignments(r).map(({packet,existing})=>({packet,existing}));
+    if (r.op==='ask') {
+      const result=analyze(value(r.text,24000),all(),r.project);
+      if(result.items)for(const item of result.items)item.route=recommend({objective:item.text});
+      return result;
+    }
+    if (r.op==='previewPlan') {
+      const rows=r.group?openGroup(r.group).map(c=>({packet:packet(c)})):assignments(r);
+      return rows.map(({packet,existing})=>({packet,existing,route:recommend(packet)}));
+    }
     if (r.op==='suggest') return route(value(r.text,24000),all());
     if (r.op==='refresh') { registered=projects(org); return status(); }
     if (r.op==='history') {
@@ -452,7 +470,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     if (r.op==='brief') {
       const c=find(r.id);
       check(c,'Unknown item');
-      return {packet:packet(c),path:all().find(p=>p.id===c.project)?.dir};
+      const brief=packet(c);
+      return {packet:brief,route:recommend(brief),path:all().find(p=>p.id===c.project)?.dir};
     }
     if (r.op==='context' || r.op==='floor') {
       const id=r.op==='floor'?r.project:find(r.id)?.project;
@@ -461,6 +480,16 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       return JSON.parse(brief(org,p.source));
     }
     const id=transaction(()=>{
+      if (r.op==='routing') {
+        check(!active&&!state.cards.some(live),'Wait for the queue to finish before changing routing.');
+        state.routing=routing.preferences(r.policy);
+        return;
+      }
+      if (r.op==='releaseHold') {
+        check(routing.accounts.includes(r.key)&&state.holds?.[r.key],'No usage hold for that account.');
+        delete state.holds[r.key];
+        return;
+      }
       if (r.op==='seen') {
         const data=snapshot();
         check(data.version===r.version,'Work changed. Refresh Navigator before marking updates seen.');
@@ -496,6 +525,11 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         return capture(text,project,value(r.source||'Idea',80)).id;
       }
       if (r.op==='commitPlan') {
+        const assignment=(i,n,packet)=>{
+          if(r.teams!==undefined) check(Array.isArray(r.teams)&&r.teams.length===n&&r.teams[i],'Review the team for every task.');
+          const {writer,reviewer,fallback}=r.teams?.[i]||r;
+          return {writer,reviewer,fallback,autoFile:r.autoFile,preview:JSON.stringify(packet)};
+        };
         if (r.group) {
           check(r.action==='start','Choose Start to run saved tasks.');
           const cards=openGroup(r.group);
@@ -503,7 +537,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           const packets=cards.map(packet);
           checkBudget(packets);
           check(JSON.stringify(packets)===r.preview,'Plan changed. Preview it again.');
-          for (const [i,c] of cards.entries()) queue(c,{...r,preview:JSON.stringify(packets[i])});
+          for (const [i,c] of cards.entries()) queue(c,assignment(i,cards.length,packets[i]));
           return cards[0].id;
         }
         const rows=assignments(r);
@@ -518,7 +552,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         const group=randomUUID();
         const ids=rows.map((i,n)=>{
           const card=capture(i.text,i.project,i.source,{...i.extra,group,position:n+1});
-          if(launch) queue(card,{writer:r.writer,reviewer:r.reviewer,autoFile:r.autoFile,preview:JSON.stringify(i.packet)});
+          if(launch) queue(card,assignment(n,rows.length,i.packet));
           return card.id;
         });
         return ids[0];
@@ -572,6 +606,30 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     return {...status(),selected:id};
   }
 
+  function hold(key,message) {
+    if(routing.accounts.includes(key))(state.holds||={})[key]={message,at:now()};
+  }
+  function switchTeam(c,failed,retry=false) {
+    const next=routing.alternate(c,failed,runners,state.holds||{});
+    if(!next)return false;
+    const m=current(c),j=job(m);
+    if(retry && used()+reserved()+(j.role==='qa'?1:2)>state.limit)return false;
+    // Do not forward a brief that changed while the first provider was busy.
+    const fresh=packet({...c,mission:undefined,prior:c.packet.lastReturn});
+    if(m.briefHash!==digest(JSON.stringify(fresh)))return false;
+    if(j.role==='qa') {
+      try { if(packet(c).reviewDraft!==m.draft)return false; }
+      catch { return false; }
+    }
+    if(retry)missions.retryStep(state,lanes,m.id,now(),j.role);
+    if(c.writer===failed)c.writer=next;
+    if(c.reviewer===failed)c.reviewer=next;
+    c.fallback=''; c.switched=true;
+    c.status='queued'; c.reason=''; delete c.limitRunner;
+    c.handoffNote=failed+' reached its limit. '+next+' took over'+(retry?' the '+(j.role==='qa'?'review':'draft'):' before launch')+'.';
+    log(c,c.handoffNote);
+    return true;
+  }
   async function pump() {
     if (stopped || active || state.paused) return;
     // Keep a mission together. Queue order is set by the owner, not capture time.
@@ -627,12 +685,13 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         try { transaction(()=>{
           const failed=find(id), runner=e.limitRunner;
           block(failed,e.message);
-          // Avoid starting a writer if its reviewer has already hit a limit.
-          // Keep unrelated teams moving. A fresh preview is needed to retry.
           if (!runner || runner!==job(current(failed)).runner) return;
+          hold(runner,e.message);
           failed.limitRunner=runner;
+          switchTeam(failed,runner,true);
           for (const other of state.cards) {
-            if (other.status!=='queued'||![other.writer,other.reviewer].includes(runner)) continue;
+            if (other===failed||other.status!=='queued'||![other.writer,other.reviewer].includes(runner))continue;
+            if(switchTeam(other,runner))continue;
             other.limitRunner=runner;
             block(other,'Not started. '+e.message);
           }
@@ -649,7 +708,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   async function advise(r) {
     check(!stopped&&!active&&!state.paused&&!state.cards.some(live),'Wait for an idle, unpaused queue.');
     check(used()<state.limit,'Daily limit reached.');
-    check(['claude','codex'].includes(r.provider) && runners.some(a=>a.key===r.provider&&a.ready),'Choose a signed-in provider.');
+    check(routing.accounts.includes(r.provider) && !state.holds?.[r.provider] && runners.some(a=>a.key===r.provider&&a.ready),'Choose a signed-in provider.');
     registered=projects(org);
     const watch=snapshot(), packet=navigator.preview(watch,r.question,r.project,r.includeReports);
     check(r.version===packet.version,'The summary changed. Preview it again.');
@@ -663,6 +722,9 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       const text=value(reply,4096);
       transaction(()=>{state.advice={text,provider:r.provider,question:r.question,at:now(),version:watch.version};});
       return state.advice;
+    } catch(e) {
+      if(!stopped&&!controller.signal.aborted&&e.limitRunner===r.provider)transaction(()=>hold(r.provider,e.message));
+      throw e;
     } finally {
       active=null;
       if(!stopped){notify(status());setImmediate(pump);}

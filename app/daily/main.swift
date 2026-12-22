@@ -19,9 +19,10 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                     "usage-codex":"https://chatgpt.com/settings/usage","usage-claude":"https://claude.ai/settings/usage",
                     "install-codex":"https://developers.openai.com/codex/cli/",
                     "install-claude":"https://code.claude.com/docs/en/quickstart",
+                    "usage-grok":"https://grok.com/dashboard/usage","install-grok":"https://docs.grok.com/build/overview",
                     "install-omp":"https://github.com/can1357/oh-my-pi",
                     "install-cursor":"https://cursor.com/download"]
-    let setupKeys = ["codex","claude","omp"]
+    let setupKeys = ["codex","claude","omp","grok"]
 
     func applicationDidBecomeActive(_ notification: Notification) {
         if loaded { web.evaluateJavaScript("window.dispatchEvent(new Event('spin-active'))",completionHandler:nil) }

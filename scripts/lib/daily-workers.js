@@ -9,6 +9,8 @@ const { promisify } = require('node:util');
 const run = promisify(execFile);
 const home = os.homedir();
 const apps = '/Applications/';
+const grok=require('./daily-grok');
+const grokProfile=grok.profile();
 const executable = file => {
   try { fs.accessSync(file, fs.constants.X_OK); return fs.statSync(file).isFile(); }
   catch { return false; }
@@ -22,7 +24,8 @@ function binaries() {
       apps+'SPIN.app/Contents/Resources/bin/omp']),
     codex: locate('codex', [apps+'ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
       apps+'Codex.app/Contents/Resources/codex']),
-    claude: locate('claude')
+    claude: locate('claude'),
+    grok:locate('grok',[home+'/.grok/bin/grok'])
   };
 }
 // Keep Claude's account login, but leave machine-specific hooks, skills, browser
@@ -45,6 +48,7 @@ function environment() {
 function setupPlan(key, files=binaries()) {
   const args = {
     codex:['login'],
+    grok:['login','--oauth'],
     claude:['auth','login','--claudeai'],
     omp:options.omp.slice(1)
   };
@@ -57,10 +61,12 @@ function setupInTerminal(key) {
   try {
     console.log(key==='omp' ? 'In OMP, enter /login to connect a provider and /model to select a model.' :
       'Complete sign-in with the provider. Return to SPIN Daily to check the connection.');
-    const env=environment();
+    if(key==='grok')grok.prepare(grokProfile);
+    const env=key==='grok'?grok.isolated(environment(),grokProfile):environment();
     if (process.env.TERM) env.TERM=process.env.TERM;
     const child=spawnSync(file,args,{cwd,stdio:'inherit',env});
     if (child.status!==0) throw Error('Setup did not finish. Return to SPIN Daily to recheck or try again.');
+    if(key==='grok')grok.loginComplete(grokProfile);
     console.log('Return to SPIN Daily to check your connection.');
   } finally {
     try { fs.rmdirSync(cwd); } catch { /* A CLI may leave its own files. */ }
@@ -74,16 +80,24 @@ async function probe(cwd,files=binaries()) {
   const entries = await Promise.all(Object.entries(files).map(async ([key,file])=>{
     const result = {key, installed:!!file, ready:false, detail:'Not installed'};
     if (!file) return result;
+    const linked=key==='grok'&&grok.linked(grokProfile);
     const read = async (args,auth=false) => {
       // A cold login check can wait for macOS Keychain. A timeout or a CLI
       // warning must never be mistaken for a signed-out account.
-      const {stdout,stderr}=await run(file,args,{cwd,timeout:auth?30000:12000,maxBuffer:1024*1024,env:environment()});
-      return key==='claude' && auth?stdout:stdout+'\n'+stderr;
+      const {stdout,stderr}=await run(file,args,{cwd,timeout:auth?30000:12000,maxBuffer:1024*1024,env:linked?grok.isolated(environment(),grokProfile):environment()});
+      return key==='grok'||key==='claude' && auth?stdout:stdout+'\n'+stderr;
     };
     try {
       const version = await read(['--version']);
       result.version = version.match(/\d+\.\d+\.\d+/)?.[0] || 'Installed';
-      if (key==='omp') {
+      if (key==='grok') {
+        if(!linked)return {...result,detail:'Separate Grok CLI sign-in needed'};
+        const help=await read(['--help']);
+        if(['--prompt-file','--tools','--deny','--no-subagents','--disable-web-search','--verbatim','--max-turns','--permission-mode','--output-format'].some(f=>!help.includes(f)))throw Error();
+        if(!grok.safeProfile(grokProfile,JSON.parse(await read(['inspect','--json']))))
+          return {...result,detail:'Grok profile has custom settings. Use a manual handoff.'};
+        result.detail='Grok browser login saved · check plan usage';
+      } else if (key==='omp') {
         const help=await read(['--help']);
         if (options.omp.some(arg=>!help.includes(arg))) throw Error();
         result.detail='CLI available · verify provider and model';
@@ -101,7 +115,7 @@ async function probe(cwd,files=binaries()) {
         });
         const account=JSON.parse(status.trim());
         if (!account.loggedIn) return {...result,detail:'Sign-in needed'};
-        if (account.authMethod!=='claude.ai') return {...result,detail:'Claude.ai sign-in required'};
+        if (account.authMethod!=='claude.ai'||account.apiProvider&&account.apiProvider!=='firstParty') return {...result,detail:'Claude.ai sign-in required'};
         result.detail='Claude.ai sign-in detected';
       }
       result.ready=true;
@@ -135,7 +149,7 @@ function runnerError(provider,text,code) {
   if (/\b(?:session|usage|weekly|five.hour|5.hour|plan|rate)[ -]?limit\b|out of credits|quota exceeded|too many requests|hit your limit|extra usage|credit balance|\b429\b/i.test(text)) {
     const clock=text.match(/\bresets?\s+(?:at\s+)?((?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*[ap]m)\b/i);
     const time=clock?.[1].replace(/\s+/g,'').toUpperCase().replace(/([AP]M)$/,' $1');
-    const name={claude:'Claude Code',codex:'Codex',omp:'OMP'}[provider]||'Provider';
+    const name={claude:'Claude Code',codex:'Codex',grok:'Grok Build',omp:'OMP'}[provider]||'Provider';
     const message=name+' limit reached. '+(time?'The provider reports a reset at '+time+'.':'Check usage for the reset time.');
     return Object.assign(Error(message),{limitRunner:provider});
   }
@@ -162,7 +176,7 @@ function failureHint(text,code) {
     'Runner failed'+(Number.isInteger(code)?' (exit '+code+')':'')+'. Check the CLI and account before retrying.';
 }
 async function execute(provider, input, cwd, signal) {
-  if (!Object.hasOwn(options,provider)) throw Error('Unknown runner');
+  if (provider!=='grok'&&!Object.hasOwn(options,provider)) throw Error('Unknown runner');
   const file=binaries()[provider];
   if (!file) throw Error('Runner is missing. Refresh agent status.');
   if (provider!=='omp') {
@@ -170,8 +184,10 @@ async function execute(provider, input, cwd, signal) {
     if (!account.ready) throw Error(account.detail+'. Recheck Agents & limits before retrying.');
   }
   if(signal.aborted) throw Error('Stopped by owner');
+  const session=provider==='grok'?grok.invocation(cwd,input):null;
   return new Promise((resolve,reject)=>{
-    const child=spawn(file, options[provider], {cwd,detached:true,env:environment(),stdio:'pipe'});
+    const env=session?grok.isolated(environment(),grokProfile):environment();
+    const child=spawn(file, session?.args||options[provider], {cwd,detached:true,env,stdio:'pipe'});
     let output='', failure, timer, kill;
     const stop = reason => {
       if (failure) return;
@@ -203,7 +219,7 @@ async function execute(provider, input, cwd, signal) {
       resolve(output);
     });
     if (signal.aborted) cancel();
-    else child.stdin.end(input);
-  });
+    else child.stdin.end(session?undefined:input);
+  }).finally(()=>session?.cleanup());
 }
 module.exports={probe,prompt,answer,execute,setupPlan,runnerError};

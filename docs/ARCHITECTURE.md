@@ -18,6 +18,14 @@ The first target is OMP-backed project floors. Direct `codex`, `claude`,
 `gemini`, and `ollama` lanes are outer fallback paths when OMP is unavailable or
 hard-fails, not the main product identity.
 
+## Daily companion
+
+The Mac beta adds an independent entry point above the project floors. A Swift window communicates with a local Node.js coordinator through a private pipe. That coordinator reads scoped project summaries, applies routing preferences, runs one step at a time and checks the evidence returned by each worker. It stores the cards and routing state in `daily.json` and job receipts under `org/jobs` in the Daily profile.
+
+No permanent model session is required. Markdown guides supply optional project excerpts. An advisor sees a bounded preview only on request. Each writer and reviewer runs through a selected CLI with its own task brief. Approved limit handoffs preserve the mission, round and draft evidence. A provider hold persists across restarts.
+
+The original OMP supervisor below remains independent. Daily reads its registered projects and can enqueue a fixed report request on an eligible unpaused floor when the owner enables OMP and confirms. Daily’s launch budget does not control that supervisor.
+
 ## The five layers
 
 1. **Human (owner).** Sets direction, answers the four gated asks, funds wallets.

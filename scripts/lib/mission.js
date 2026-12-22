@@ -57,20 +57,21 @@ function start(q,registry,[id,objective],flags,now) {
   return summary(m);
 }
 
-// Requeue a blocked reviewer without altering any prior submission or
-// manufacturing a second writer receipt. A retry stays in the same round.
-function retryReview(q,registry,id,now) {
+// A retry creates a new job in the same round. Keep previous attempts and
+// submissions intact, including the writer evidence for a resumed review.
+function retryReview(q,registry,id,now) { return retryStep(q,registry,id,now,'qa'); }
+function retryStep(q,registry,id,now,role) {
   const m=q.missions.find(item=>item.id===id);
-  check(m && m.status==='blocked' && field(m.draft,4096),'No blocked draft to review');
+  check(m && m.status==='blocked' && (role==='delivery'||role==='qa'&&field(m.draft,4096)),'No blocked step to resume');
   validate(m.team,registry);
   const prior=q.jobs.find(j=>j.id===m.current);
-  check(prior?.mission_id===id && prior.status==='blocked' && prior.role==='qa' &&
-    prior.round===m.round && !prior.submission && prior.draft_hash===digest(m.draft),
+  check(prior?.mission_id===id && prior.status==='blocked' && prior.role===role &&
+    prior.round===m.round && !prior.submission && (role==='delivery'||prior.draft_hash===digest(m.draft)),
     'Review evidence changed');
   check(!q.missions.some(x=>x.team.id===m.team.id && ['delivery','qa'].includes(x.status)),
     'one active mission per business');
   delete m.reason;
-  enqueue(q,m,'qa',now);
+  enqueue(q,m,role,now);
 }
 
 function submit(q,env,verdict,text) {
@@ -137,7 +138,7 @@ function report(q,id) {
   const m=q.missions?.find(x=>x.id===id);
   check(m,'unknown mission');
   return {...m,history:q.jobs.filter(j=>j.mission_id===id).map(j=>({
-    job:j.id,project:j.project_id,round:j.round,status:j.status,verdict:j.submission?.verdict,
+    job:j.id,project:j.project_id,round:j.round,status:j.status,...(j.runner?{runner:j.runner}:{}),verdict:j.submission?.verdict,
     hash:j.submission?.hash,findings:j.role==='qa'?j.submission?.text:undefined}))};
 }
-module.exports={business,start,submit,advance,summary,report,retryReview};
+module.exports={business,start,submit,advance,summary,report,retryReview,retryStep};

@@ -24,6 +24,7 @@ async function fixture(t,execute) {
   const call=(op,fields)=>app.command({op,...fields});
   const capture=text=>call('capture',{text,project:'auto'}).selected;
   const run=id=>call('run',{id,writer:'omp',reviewer:'codex',preview:JSON.stringify(call('brief',{id}).packet)});
+  call('routing',{policy:{allowOMP:true}});
   await app.probe(async()=>['omp','codex'].map(key=>({key,ready:true})));
   return {app,home,org,call,capture,run};
 }
@@ -677,4 +678,78 @@ test('passing drafts still need the owner when a goal changes or a writer receip
     assert.equal(app.status().cards[0].status,'review');
     assert.equal(app.status().cards[0].filed,undefined);
   }
+});
+
+test('account routing plans different teams, preserves drafts at quota and holds a provider until released',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const sent=[];
+  const {app,call}=await fixture(t,async(provider,input)=>{
+    sent.push([provider,JSON.parse(input.split('\n').at(-1))]);
+    if(sent.length===2)throw runnerError('claude','Session limit reached. Resets 7pm',1);
+    return input.includes('internal reviewer')?'PASS\nEvidence matches.':'Draft for '+sent.at(-1)[1].brief.project;
+  });
+  await app.probe(async()=>['omp','codex','claude','grok'].map(key=>({key,ready:true})));
+  call('routing',{policy:{handoff:true}});
+  const steps={items:[{text:'Fix the Alpha API bug',project:'spin-alpha'},{text:'Draft the Studio email',project:'spin-studio'}]};
+  const teams=call('previewPlan',steps).map(({route})=>({writer:route.writer,reviewer:route.reviewer,fallback:'pair'}));
+  assert.deepEqual(teams.map(r=>[r.writer,r.reviewer]),[['codex','claude'],['claude','codex']]);
+  const request={...preview(call,steps),teams,action:'start',autoFile:true};
+  assert.throws(()=>call('commitPlan',{...request,teams:[teams[0],{writer:'omp',reviewer:'codex'}]}),/OMP is off/);
+  assert.throws(()=>call('commitPlan',{...request,teams:[{...teams[0],fallback:'omp'},teams[1]]}),/backup/);
+  assert.equal(app.status().cards.length,0);
+  call('commitPlan',request);
+  for(let i=0;i<10;i++)await tick();
+  assert.deepEqual(sent.map(x=>x[0]),['codex','claude','codex','codex','codex']);
+  assert.equal(sent[1][1].draft,'Draft for alpha');
+  assert.deepEqual(sent[1][1],sent[2][1]);
+  assert.deepEqual(sent.map(x=>x[1].brief.project),['alpha','alpha','alpha','studio','studio']);
+  assert.ok(app.status().cards.every(c=>c.status==='review'&&c.switched&&!c.filed));
+  assert.deepEqual(app.status().providerStarts,{codex:4,claude:1});
+  assert.ok(app.status().holds.claude);
+  assert.equal(call('previewPlan',steps)[1].route.writer,'codex');
+  call('releaseHold',{key:'claude'});
+  assert.equal(call('previewPlan',steps)[1].route.writer,'claude');
+  assert.equal(app.status().used,5);
+});
+test('account routing stops on a second limit, preserves the budget and only hands off computer use manually',async t=>{
+  const {runnerError}=require('../scripts/lib/daily-workers');
+  const {app,call,capture}=await fixture(t,async provider=>{throw runnerError(provider,'weekly limit reached',1);});
+  await app.probe(async()=>['codex','claude','grok'].map(key=>({key,ready:true})));
+  call('routing',{policy:{engineering:'grok'}});
+  const start=id=>call('run',{id,writer:'grok',reviewer:'codex',fallback:'claude',preview:JSON.stringify(call('brief',{id}).packet)});
+  const manual=capture('Use computer use to open the Studio site');
+  assert.ok(call('brief',{id:manual}).route.manual);
+  assert.throws(()=>start(manual),/explicit Grok Build handoff/);
+  const id=capture('Debug the Alpha build');
+  assert.equal(call('brief',{id}).route.writer,'grok');
+  start(id);for(let i=0;i<6;i++)await tick();
+  assert.deepEqual(app.status().providerStarts,{grok:1,claude:1});
+  assert.equal(app.status().cards.find(c=>c.id===id).status,'blocked');
+  assert.equal(call('history',{id}).missions[0].history.length,2);
+  for(const key of ['claude','grok'])call('releaseHold',{key});
+  call('limit',{limit:4});
+  start(id);for(let i=0;i<5;i++)await tick();
+  assert.equal(app.status().used,3);
+  assert.equal(app.status().cards.find(c=>c.id===id).status,'blocked');
+});
+test('Grok account routing requires a separate browser login and rejects hooks and API overrides',async t=>{
+  const grok=require('../scripts/lib/daily-grok'),{setupPlan}=require('../scripts/lib/daily-workers');
+  const {home}=await fixture(t),p=grok.profile(home);
+  assert.deepEqual(setupPlan('grok',{grok:'/cli/grok'}).args,['login','--oauth']);
+  grok.prepare(p);
+  assert.throws(()=>grok.loginComplete(p),/did not confirm/);
+  fs.writeFileSync(p.auth,'test fixture');
+  assert.equal(grok.linked(p),false);
+  grok.loginComplete(p);assert.ok(grok.linked(p));
+  const inspect={configSources:{layers:[]},hooks:[],plugins:[],mcpServers:[],projectInstructions:[],skills:[]};
+  assert.ok(grok.safeProfile(p,inspect));
+  assert.equal(grok.safeProfile(p,{...inspect,hooks:[{}]}),false);
+  fs.writeFileSync(p.config,'[model]\napi_key = "fixture"');
+  assert.equal(grok.safeProfile(p,inspect),false);
+  const run=grok.invocation(home,'private task');
+  assert.ok(run.args.includes('--no-subagents')&&!run.args.includes('--always-approve'));
+  assert.ok(!run.args.includes('private task'));
+  assert.equal(fs.statSync(run.args[1]).mode&0o777,0o600);
+  run.cleanup();
+  assert.equal(fs.existsSync(run.args[1]),false);
 });

@@ -62,11 +62,13 @@ This development build is ad-hoc signed and not Apple-notarized. Verify the chec
 
 ### Agents, limits and privacy
 
-Click **Sign in** beside Codex or Claude Code in the bottom bar. Finish in Terminal and your browser, then return to Daily. For OMP, choose **Set up** and use `/login` and `/model`. Daily checks OMP availability. Verify its provider and account yourself before starting work. **Agents & limits** includes a manual recheck, workspace shortcuts and the daily start limit.
+Sign in through the provider’s CLI. Daily looks for ChatGPT in Codex and Claude.ai in Claude Code. Grok Build text tasks use a separate browser login for the Grok CLI. A desktop login alone does not enable this route. [Account setup and limits](docs/BETA.md#connect-agents).
+
+Open **Agents & limits → Task routing** to choose a preferred writer for engineering, writing and planning. You can also choose a reviewer and optional Navigator advisor. Local rules suggest a team for each brief before you start. OMP stays off in Daily until you explicitly allow it. The original SPIN floors have their own provider configuration.
 
 For a read-only desktop check, open **Agents & limits → Check Grok Build computer use…**. Daily copies a test prompt and opens the desktop app. Paste it in a new chat and return the observed label to Daily. Grok web is a separate manual handoff.
 
-Use **Check usage** beside Claude Code or Codex to see the provider’s allowance. If it runs out, Daily holds queued tasks that need the same provider. Once you have capacity, open **Plan report → Review remaining tasks…**. A verified draft can go straight to review if the brief is unchanged.
+**On a usage limit** defaults to stopping with progress saved. You can authorize a single switch to another signed-in account per task. A verified draft goes straight to the replacement reviewer. Check remaining capacity with the provider and clear the hold in **Agents & limits** after a reset. Daily cannot cap provider overages.
 
 A full draft and review normally takes two to four starts per task. The default is eight starts per local day, including failures. Set zero for manual handoffs only. This limit cannot cap tokens or charges. Interrupted work requires an explicit restart.
 
