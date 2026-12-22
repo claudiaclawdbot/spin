@@ -58,6 +58,8 @@ Click **Sign in** beside Codex or Claude Code in the bottom bar. Finish in Termi
 
 For a read-only desktop check, open **Agents & limits → Check Grok Build computer use…**. Daily copies a test prompt and opens the desktop app. Paste it in a new chat and return the observed label to Daily. Grok web is a separate manual handoff.
 
+Use **Check usage** beside Claude Code or Codex to see the provider’s allowance. If it runs out, Daily holds queued tasks that need the same provider. Once you have capacity, open **Plan report → Review remaining tasks…**. A verified draft can go straight to review if the brief is unchanged.
+
 A full draft and review normally takes two to four starts per task. The default is eight starts per local day, including failures. Set zero for manual handoffs only. This limit cannot cap tokens or charges. Interrupted work requires an explicit restart.
 
 Daily stores plain files in `~/Library/Application Support/SPIN Daily`. Keep credentials out of notes. Inspect each brief before sharing it. Project scoping organizes context and does not isolate system permissions.
