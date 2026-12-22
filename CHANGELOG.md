@@ -8,6 +8,10 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50005** adds **Ask Navigator** and local answers about blockers, activity, next steps and pinned decisions. Reconnect a project in place if Git history needs folder access.
+- Split named requests into up to six editable tasks. Preview each brief, save a plan, choose a writer and reviewer, then check results in one report. Follow up within the original project or save Markdown.
+- Recheck ChatGPT and Claude.ai sign-ins before each CLI step. Reject outdated previews and insufficient starting budgets before dispatching a plan.
+- Added a manual Grok Build screen-reading check and a separate Grok web destination. Updated the original desktop delegate to recognize the bundled Codex CLI and unified computer use plugin. A configured route still needs a live test.
 - Build 50004 moves Navigator into Today. Open task details on demand, preview the suggested project and pins while typing, then delegate or hand off from the same view.
 - Added bottom-bar setup for OMP, Codex and Claude Code, an agent recheck on return, and **Copy & open** for ChatGPT, Claude, Grok and Cursor. The user still pastes the brief and controls each run.
 - Updated the Mac workspace and website tour to use the cap palette. Blue marks actions, green signals returned work, yellow marks waiting and red flags blockers.
