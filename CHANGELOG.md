@@ -6,6 +6,13 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 [Source preview guide](docs/BETA.md) · [Branch](https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory) · [Architecture](docs/ARCHITECTURE.md)
 
+### SPIN Daily 5.0 Beta 1
+
+- Added a separate [Mac companion window](docs/BETA.md#spin-daily-on-mac) with a local inbox, project memory, search, owner brief and review queue. The existing cmux app and its registry remain separate.
+- Added manual handoffs for ongoing conversations and Cursor projects, plus bounded internal drafting with explicit writer and reviewer selection. The Mac runtime can locate the Codex CLI inside the ChatGPT bundle.
+- Added a daily start limit, pause and stop controls, interruption recovery and review receipts. Mac validation builds a ZIP and checks the native bridge with a temporary profile.
+- The preview requires a local Node installation. Automatic chat imports, unattended code changes and a notarized public installer are outside this beta.
+
 ### Navigator memory and goals
 
 - Navigator receives a 16 KiB page of objectives, project summaries and recent reports. It can request a specific registered project's handoff and recent receipts when a decision needs more context.
