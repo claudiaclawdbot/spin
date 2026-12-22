@@ -12,8 +12,7 @@ app="$tmp/SPIN Daily.app"
 contents="$app/Contents"
 res="$contents/Resources"
 mkdir -p "$contents/MacOS" "$res/ui" "$res/scripts/lib" dist
-cp app/daily/{index.html,daily.js} assets/branding/spin-icon.svg "$res/ui/"
-cp assets/branding/SPIN.icns "$res/"
+cp app/daily/{index.html,daily.js} docs/assets/spin-cap.svg "$res/ui/"
 cp scripts/org "$res/scripts/"
 cp scripts/lib/{daily,daily-workers,brief,job-attention,mission,spin-runtime}.js "$res/scripts/lib/"
 cp LICENSE "$res/"
@@ -24,7 +23,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>dev.spin.daily</string>
 <key>CFBundleExecutable</key><string>Daily</string>
 <key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>50001</string>
+<key>CFBundleVersion</key><string>50002</string>
 <key>CFBundleIconFile</key><string>SPIN</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -36,6 +35,39 @@ arch="$(uname -m)"
 swift="$(xcrun --find swiftc)"
 "$swift" -sdk "$(xcrun --sdk macosx --show-sdk-path)" -module-cache-path "${SPIN_MODULE_CACHE:-$tmp/modules}" \
   -target "$arch-apple-macos14.0" -O app/daily/main.swift -o "$contents/MacOS/Daily"
+# Render the same vector as the site and sidebar without touching the 4.1 icon.
+cat > "$tmp/icon.swift" <<'SWIFT'
+import AppKit
+let args = CommandLine.arguments
+guard let cap = NSImage(contentsOfFile:args[1]) else { fatalError("Cannot load cap") }
+func chunk(_ type:String, _ bytes:Data) -> Data {
+    var data = Data(type.utf8)
+    withUnsafeBytes(of: UInt32(bytes.count + 8).bigEndian) { data.append(contentsOf:$0) }
+    data.append(bytes)
+    return data
+}
+var icons = Data()
+for (type, size) in [("icp4",16),("icp5",32),("icp6",64),("ic07",128),("ic08",256),
+                     ("ic09",512),("ic10",1024),("ic11",32),("ic12",64),("ic13",256),("ic14",512)] {
+    let rep = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:size,pixelsHigh:size,bitsPerSample:8,
+        samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
+    let n = CGFloat(size)
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep:rep)!
+    NSColor(calibratedWhite:0.98,alpha:1).setFill()
+    NSBezierPath(roundedRect:NSRect(x:n*0.085,y:n*0.085,width:n*0.83,height:n*0.83),
+                 xRadius:n*0.192,yRadius:n*0.192).fill()
+    cap.draw(in:NSRect(x:n*0.132,y:n*0.125,width:n*0.736,height:n*0.736))
+    NSGraphicsContext.restoreGraphicsState()
+    icons.append(chunk(type,rep.representation(using:.png,properties:[:])!))
+}
+let destination = URL(fileURLWithPath:args[2])
+try chunk("icns",icons).write(to:destination)
+guard NSImage(contentsOf:destination)?.isValid == true else { fatalError("Invalid icon") }
+SWIFT
+"$swift" -sdk "$(xcrun --sdk macosx --show-sdk-path)" -module-cache-path "${SPIN_MODULE_CACHE:-$tmp/modules}" \
+  "$tmp/icon.swift" -o "$tmp/render-cap"
+"$tmp/render-cap" "$res/ui/spin-cap.svg" "$res/SPIN.icns"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 if [[ "${1:-}" == --test ]]; then
