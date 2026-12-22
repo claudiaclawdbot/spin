@@ -81,7 +81,22 @@ aside .section{border-color:#ffffff1c;margin-top:10px;padding-top:11px}
 #controls{padding:9px 12px 12px;gap:7px;flex-wrap:wrap}
 #controls select{background:var(--paper);border:1px solid var(--line);max-width:31%;font-size:12.5px}
 #controls button{font-size:13px}
-#controls .primary{margin-left:auto}
+#controls #save{margin-left:auto}
+#shortcuts{gap:4px;flex-wrap:wrap;margin:-8px 0 14px}
+#shortcuts button{font-size:12px;color:#2553bb;padding:4px 8px;font-weight:520}
+#shortcuts button:hover{background:#dfebff}
+#navigator .progress{margin-top:8px}
+.assignment{padding:12px 14px;border:1px solid var(--line);background:var(--paper);border-radius:12px;gap:8px}
+.assignment select{max-width:66%;margin:0}
+.assignment textarea{font-size:14px}
+.assignment summary{cursor:pointer;color:#2054ca;font-weight:550}
+.assignment details[open] summary{margin-bottom:7px}
+.assignment .box{background:white}
+.assignment .title{white-space:normal}
+dialog .panelHead{position:sticky;top:-22px;z-index:2;background:white;padding-block:8px}
+dialog .actions{position:sticky;bottom:-23px;z-index:1;background:white;border-top:1px solid var(--line);padding:12px 0}
+dialog .item .grow{overflow-wrap:anywhere}
+dialog .item small{display:block;margin-top:3px}
 #route{padding:0 16px 10px;display:block}
 #summary{padding:6px 0 10px}
 #summary h2{font-size:16px}
@@ -152,7 +167,7 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
   .inspecting .searchbox{width:180px}
   .inspecting #controls select{max-width:33%}
   .inspecting #controls kbd{display:none}
-  .inspecting #controls .primary{margin-left:0}
+  .inspecting #controls #save{margin-left:0}
 }
 @media(max-width:1080px){
   .inspecting #center{display:none}
@@ -186,15 +201,21 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
 <button class="quiet" data-act="refresh" aria-label="Refresh" title="Refresh projects and agents" id="refresh"></button>
 </div>
 <div id="composer">
-<textarea id="capture" rows="2" maxlength="24000" aria-label="Capture an idea" placeholder="What should we work on? Paste a chat, a decision or an idea."></textarea>
+<textarea id="capture" rows="2" maxlength="24000" aria-label="Capture an idea" placeholder="Ask about your projects or describe what you want done…"></textarea>
 <div class="row" id="controls">
 <select id="target" aria-label="Project"></select>
-<select id="source" aria-label="Source"><option>Idea</option><option>ChatGPT</option><option>Claude</option><option>Cursor</option><option>Grok</option><option>OMP</option><option>Decision</option><option>File</option></select>
+<select id="source" aria-label="Source"><option>Idea</option><option>ChatGPT</option><option>Claude</option><option>Grok Build</option><option>Cursor</option><option value="Grok">Grok web</option><option>OMP</option><option>Decision</option><option>File</option></select>
 <button data-act="import" title="Import a text file" aria-label="Import text file" id="import"></button>
-<button class="primary" data-act="save" id="save">Capture <kbd>⌘ ↵</kbd></button>
-<button class="quiet" data-act="captureBrief" title="Save and preview a brief without starting an agent">Delegate…</button>
+<button class="quiet" data-act="save" id="save">Capture <kbd>⌘ ↵</kbd></button>
+<button class="primary" data-act="ask" id="ask" title="Check status or plan work locally (⌘ J)">Ask Navigator</button>
 </div>
 <small hidden id="route" role="status"></small>
+</div>
+<div id="shortcuts" class="row">
+<button data-act="briefing" data-key="attention">What needs me?</button>
+<button data-act="briefing" data-key="updates">What changed?</button>
+<button data-act="briefing" data-key="overview">What’s next?</button>
+<button data-act="plans">My plans</button>
 </div>
 <div id="navigator"></div>
 <div id="summary"></div>
