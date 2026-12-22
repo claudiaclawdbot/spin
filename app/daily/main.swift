@@ -152,14 +152,27 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             }
             reply()
         case "folder": reply(false,error:"Choose a folder through the native picker.")
-        case "choose","import":
+        case "choose","import","reconnect":
             let picker = NSOpenPanel()
-            picker.canChooseDirectories = op == "choose"
+            picker.canChooseDirectories = op != "import"
             picker.canChooseFiles = op == "import"
             picker.allowsMultipleSelection = false
+            let original = (msg["project"] as? String).flatMap { projects[$0] }
+            if op == "reconnect" {
+                guard let dir=original else { return reply(false,error:"Select a connected project.") }
+                picker.directoryURL=URL(fileURLWithPath:dir,isDirectory:true)
+                picker.message="Select the original project folder to read local Git history."
+                picker.prompt="Reconnect"
+            }
             if op == "import" { picker.allowedContentTypes = [.plainText,.text] }
             picker.beginSheetModal(for:window) { [self] result in
                 guard result == .OK, let url=picker.url else { return reply(false) }
+                if op == "reconnect" {
+                    guard url.resolvingSymlinksInPath().path == original else {
+                        return reply(false,error:"Choose the same folder. Use + to add a different project.")
+                    }
+                    return reply(true)
+                }
                 if op == "choose" { send(["op":"folder","seq":seq,"dir":url.path]); return }
                 guard let vals = try? url.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey]),
                       vals.isRegularFile == true, (vals.fileSize ?? Int.max) <= 96000,
@@ -167,6 +180,22 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
                     return reply(false,error:"Choose a UTF-8 text file up to 24,000 characters.")
                 }
                 reply(content)
+            }
+        case "export":
+            guard !smoke, let text=msg["text"] as? String, !text.isEmpty, text.utf8.count <= 1048576
+            else { return reply(false,error:"Cannot export this report.") }
+            let panel=NSSavePanel()
+            panel.nameFieldStringValue="SPIN report.md"
+            panel.canCreateDirectories=true
+            panel.beginSheetModal(for:window) { response in
+                guard response == .OK, let url=panel.url else { return reply(false) }
+                guard url.isFileURL, url.pathExtension.lowercased()=="md" else {
+                    return reply(false,error:"Choose a Markdown file ending in .md.")
+                }
+                do {
+                    try text.write(to:url,atomically:true,encoding:.utf8)
+                    reply()
+                } catch { reply(false,error:"Could not save the Markdown file. Try another folder.") }
             }
         case "copy":
             guard let text=msg["text"] as? String else { return reply(false) }
