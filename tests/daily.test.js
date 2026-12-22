@@ -1,0 +1,137 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const {session,projects}=require('../scripts/lib/daily');
+const {answer}=require('../scripts/lib/daily-workers');
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+async function fixture(t,execute) {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'spin-daily-'));
+  const home=path.join(root,'profile'), org=path.join(root,'org');
+  const registry={projects:{}};
+  fs.mkdirSync(org);
+  for (const name of ['studio','alpha']) {
+    const folder=path.join(root,name);
+    fs.mkdirSync(path.join(folder,'.git'),{recursive:true});
+    registry.projects[name]={code_path:folder};
+  }
+  registry.projects.fake={code_path:'../invalid'};
+  fs.writeFileSync(path.join(org,'OMP_HARNESS.json'),JSON.stringify(registry));
+  const app=session({home,org,execute});
+  t.after(()=>{app.close();fs.rmSync(root,{recursive:true,force:true});});
+  const call=(op,fields)=>app.command({op,...fields});
+  const capture=text=>call('capture',{text,project:'auto'}).selected;
+  const run=id=>call('run',{id,writer:'omp',reviewer:'codex',preview:JSON.stringify(call('brief',{id}).packet)});
+  await app.probe(async()=>['omp','codex'].map(key=>({key,ready:true})));
+  return {app,home,org,call,capture,run};
+}
+test('read-only registry, ambiguity, scoped pins, manual handoffs and restart',async t=>{
+  const {app,home,org,call,capture}=await fixture(t);
+  assert.equal(projects(org).length,2);
+  const note=capture('Studio has a deadline');
+  assert.equal(capture('Studio has a deadline'),note);
+  call('update',{id:note,pin:true});
+  const a=capture('Studio pitch'), b=capture('alpha pitch'), c=capture('alpha and studio');
+  assert.deepEqual(call('brief',{id:a}).packet.notes,['Studio has a deadline']);
+  assert.deepEqual(call('brief',{id:b}).packet.notes,[]);
+  assert.equal(call('brief',{id:c}).packet.project,'Inbox');
+  call('handoff',{id:b,to:'Cursor'});
+  call('return',{id:b,text:'Ready to check'});
+  assert.throws(()=>call('update',{id:b,project:'spin-studio'}));
+  app.close();
+  const restored=session({home,org});
+  assert.equal(restored.status().cards.find(x=>x.id===b).result,'Ready to check');
+  assert.equal(fs.statSync(path.join(home,'daily.json')).mode&0o777,0o600);
+  restored.close();
+});
+test('queue runs one turn at a time, revises once, checks evidence and stores real receipts',async t=>{
+  const outputs=['v1','REVISE\nMissing price scope.','v2','PASS\nScope explicit.','v3','PASS\nMeets brief.'];
+  const calls=[];
+  const {app,home,call,capture,run}=await fixture(t,async (provider,prompt)=>{
+    calls.push({provider,prompt}); return outputs.shift();
+  });
+  const a=capture('Studio proposal'),b=capture('Alpha check');
+  call('pause',{pause:true});run(a); run(b); await tick();
+  assert.equal(calls.length,0);
+  assert.throws(()=>run(a));
+  call('pause',{pause:false});
+  for (let i=0;i<10;i++) await tick();
+  assert.deepEqual(calls.map(x=>x.provider),['omp','codex','omp','codex','omp','codex']);
+  assert.match(calls[2].prompt,/Missing price/);
+  assert.doesNotMatch(calls[4].prompt,/Studio proposal/);
+  assert.equal(app.status().used,6);
+  assert.ok(app.status().cards.every(x=>x.status==='review'));
+  const m=call('history',{id:a}).missions[0];
+  assert.equal(m.draft,'v2');
+  assert.equal(m.accepted_hash,m.history[3].hash);
+  for(const j of m.history) {
+    const outcome=JSON.parse(fs.readFileSync(path.join(home,'org/jobs',j.job+'.outcome.json')));
+    assert.equal(outcome.draft_hash,j.hash);
+  }
+});
+test('preview check, malformed output, retry, limit and double rejection fail closed',async t=>{
+  assert.throws(()=>answer('qa','Looks good'));
+  const outputs=['v1','REVISE\nno','v2','REVISE\nstill no','v3'];
+  const {call,capture,run,app}=await fixture(t,async()=>outputs.shift());
+  const id=capture('Alpha task');
+  assert.throws(()=>call('run',{id,writer:'omp',reviewer:'codex',preview:'stale'}));
+  run(id);
+  for (let i=0;i<6;i++) await tick();
+  assert.match(app.status().cards[0].reason,/revision limit/);
+  call('limit',{limit:5});
+  run(id);await tick();await tick();
+  assert.equal(app.status().used,5);
+  assert.match(app.status().cards[0].reason,/limit/);
+  assert.throws(()=>run(id));
+});
+test('stop ignores late responses and a restart never replays queued work',async t=>{
+  let finish;
+  const {call,capture,run,app,home,org}=await fixture(t,()=>new Promise(resolve=>{finish=resolve;}));
+  const id=capture('First');
+  run(id); await tick();
+  call('stop',{id}); finish('stale draft'); await tick();
+  assert.equal(app.status().cards[0].draft,undefined);
+  call('pause',{pause:true}); run(id); app.close();
+  const next=session({home,org});
+  assert.equal(next.status().cards[0].status,'blocked');
+  assert.match(next.status().cards[0].reason,/Interrupted/);
+  assert.equal(next.status().used,1);next.close();
+});
+
+test('owner overview is bounded, returns stay local, and floor context is opt-in',async t=>{
+  const {call,capture,org}=await fixture(t);
+  const dir=path.join(org,'projects','alpha');
+  fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(dir,'STATE.json'),'{"status":"planning","next_action":"inspect"}');
+  fs.writeFileSync(path.join(dir,'WORKSPACE_HANDOFF.md'),'private reference');
+  const id=capture('Alpha brief');
+  assert.equal(call('floor',{project:'spin-alpha'}).handoff,'private reference');
+  assert.equal(call('brief',{id}).packet.reference,undefined);
+  const snapshot=call('context',{id});
+  call('update',{id,reference:JSON.stringify(snapshot)});
+  assert.match(call('brief',{id}).packet.reference,/private reference/);
+  call('return',{id,text:'First private return'});
+  call('return',{id,text:'Second private return'});
+  assert.equal(call('history',{id}).previousReturns[0].text,'First private return');
+  for (let i=0;i<12;i++) call('return',{id:capture('Task '+i),text:'Untrusted project content'});
+  const brief=call('owner');
+  assert.equal(brief.needReview,13);
+  assert.equal(brief.decisions.length,8);
+  assert.doesNotMatch(JSON.stringify(brief),/private|Untrusted/);
+  assert.throws(()=>call('floor',{project:'../alpha'}));
+});
+test('an unavailable provider does not consume a start or switch accounts',async t=>{
+  const {app,capture,run,call}=await fixture(t,async()=>{throw Error('offline');});
+  const id=capture('Alpha proposal');
+  await app.probe(async()=>[{key:'omp',ready:false},{key:'codex',ready:true}]);
+  assert.throws(()=>run(id),/availability/);
+  assert.equal(app.status().used,0);
+  await app.probe(async()=>[{key:'omp',ready:true},{key:'codex',ready:true}]);
+  run(id);await tick();await tick();
+  const result=call('state');
+  assert.equal(result.cards[0].reason,'offline');
+  assert.equal(result.used,1);
+  assert.equal(result.cards[0].status,'blocked');
+});
