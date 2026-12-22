@@ -8,7 +8,7 @@ const {session,projects}=require('../scripts/lib/daily');
 const {answer}=require('../scripts/lib/daily-workers');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function fixture(t,execute) {
-  const root=fs.mkdtempSync(path.join(os.tmpdir(),'spin-daily-'));
+  const root=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'spin-daily-')));
   const home=path.join(root,'profile'), org=path.join(root,'org');
   const registry={projects:{}};
   fs.mkdirSync(org);
@@ -229,6 +229,89 @@ const preview=(call,request)=>({
   preview:JSON.stringify(call('previewPlan',request).map(row=>row.packet))
 });
 const twoProjects='Studio needs a waitlist launch note, and for Alpha draft a 3-line welcome email.';
+test('scoped project brief separates historical reports, optional documents and advice',async t=>{
+  const {call,org,app}=await fixture(t);
+  const base=path.join(org,'projects','alpha'),project='spin-alpha';
+  fs.mkdirSync(base,{recursive:true});
+  fs.writeFileSync(path.join(base,'STATE.json'),JSON.stringify({project:'alpha',status:'Past finding',
+    updated_at:'2025-01-01',primary_goal:'Whittle the backlog',next_action:'Check outstanding requests'}));
+  const doc=path.join(base,'WORKSPACE_HANDOFF.md');
+  fs.writeFileSync(doc,'Selected document');
+  fs.writeFileSync(path.join(base,'RECEIPTS.md'),'Unselected data');
+  fs.symlinkSync(doc,path.join(org,'..','alpha','SPIN.md'));
+  const {items,eligible}=call('priorities');
+  assert.equal(eligible,1);
+  assert.equal(items[0].project,project);
+  assert.match(items[0].text,/historical/);
+  assert.doesNotMatch(preview(call,{items}).preview,/Selected document|Unselected data/);
+  const keys=['handoff'], {version,reference}=call('department',{project,keys});
+  assert.match(reference,/Selected document/);
+  assert.doesNotMatch(reference,/Unselected data/);
+  assert.throws(()=>call('department',{project,keys:['guide']}),/Cannot read/);
+  const question='Where do I start?';
+  assert.doesNotMatch(call('advicePreview',{question}).prompt,/Past finding/);
+  const advice=call('advicePreview',{question,includeReports:true});
+  assert.match(advice.prompt,/Past finding/);
+  assert.doesNotMatch(advice.prompt,/Selected document|Unselected data/);
+  const request=preview(call,{items:[{project,text:'Summarize the evidence',contextRequest:{project,keys,version}}]});
+  fs.writeFileSync(doc,'New evidence');
+  assert.throws(()=>call('commitPlan',{...request,action:'start'}),/information changed/);
+  assert.equal(app.status().used,0);
+});
+test('approved excerpt transfers only that passage and the destination context to both workers',async t=>{
+  const prompts=[];
+  const {call,capture}=await fixture(t,async (_,input)=>{
+    prompts.push(input);
+    return prompts.length===1?'Draft idea':'PASS\nGood.';
+  });
+  for(const text of ['Studio source secret','Alpha target pin'])call('update',{id:capture(text),pin:true});
+  const id=capture('Studio deliverable');
+  call('return',{id,text:'Internal detail. Shared constraint. Private detail.'});
+  assert.throws(()=>call('transfer',{id}),/mark the returned work/);
+  call('close',{id,done:true});
+  const {version}=call('transfer',{id}), to='spin-alpha';
+  const task=excerpt=>({items:[{text:'Plan around the constraint',project:to,transfer:{id,version,to,excerpt}}]});
+  assert.throws(()=>preview(call,task('Invented constraint')),/does not match/);
+  const request=preview(call,task('Shared constraint.'));
+  call('commitPlan',{...request,action:'start'});
+  for(let i=0;i<5;i++)await tick();
+  assert.equal(prompts.length,2);
+  for(const input of prompts){
+    assert.match(input,/Shared constraint/);
+    assert.match(input,/Alpha target pin/);
+    assert.doesNotMatch(input,/source secret|Internal detail|Private detail|Studio deliverable/);
+  }
+});
+test('registered floor honors STOP and requires a matching outcome and receipt before returning evidence',async t=>{
+  const {org,call,app}=await fixture(t);
+  const config=path.join(org,'OMP_HARNESS.json'),project='spin-alpha';
+  const registry=JSON.parse(fs.readFileSync(config));
+  registry.projects.alpha.allowed_job_types=['read-only-worker'];
+  fs.writeFileSync(config,JSON.stringify(registry));
+  const runs=path.join(org,'ceo','runs'),queue=path.join(org,'AGENT_QUEUE.json');
+  fs.mkdirSync(runs,{recursive:true});
+  const stop=path.join(runs,'STOP');
+  fs.writeFileSync(stop,'');
+  fs.writeFileSync(queue,'{"jobs":[]}');
+  const request=()=>call('requestReport',{project,version:call('department',{project}).requestVersion});
+  assert.throws(request,/paused/);
+  assert.equal(app.status().used,0);
+  fs.unlinkSync(stop);
+  const {id}=request();
+  const q=JSON.parse(fs.readFileSync(queue));
+  assert.equal(q.jobs.length,1);
+  assert.equal(q.jobs[0].id,id);
+  assert.throws(request,/idle/);
+  const proof='jobs/'+id+'.outcome.json';
+  Object.assign(q.jobs[0],{status:'completed',completed_at:new Date().toISOString(),terminal_outcome:'org/'+proof});
+  fs.writeFileSync(queue,JSON.stringify(q));
+  fs.mkdirSync(path.join(org,'jobs'),{recursive:true});
+  fs.mkdirSync(path.join(org,'projects','alpha'),{recursive:true});
+  fs.writeFileSync(path.join(org,'projects','alpha','RECEIPTS.md'),'SPIN-Report '+id+': Handoff ready\nQueue-Outcome: '+id+' COMPLETED\n');
+  assert.doesNotMatch(call('department',{project}).summary,/Handoff ready/);
+  fs.writeFileSync(path.join(org,proof),JSON.stringify({version:1,job_id:id,outcome:'completed',detail:'Status returned.'}));
+  assert.match(call('department',{project}).summary,/Handoff ready/);
+});
 test('Navigator answers locally, matches full names and asks for separation on comparisons',async t=>{
   const {call,app}=await fixture(t);
   const ask=text=>call('ask',{text,project:'auto'});

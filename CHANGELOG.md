@@ -8,6 +8,10 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50009** adds dated project briefs, on-demand document excerpts and separate proposed assignments for idle projects. Navigator distinguishes reports older than 14 days from current work.
+- Share a selected passage from an approved result with another project. Preview the receiving brief before starting either worker. Optional advisor summaries now include short progress reports when selected.
+- Request a fresh status from an eligible OMP project with explicit confirmation. Paused floors stay paused. Navigator checks the job outcome and receipt before displaying a returned report.
+
 - **Build 50008** adds a Navigator overview with project goals, changes since your last check and links to the next decision. Daily watches local queue changes while open without starting a model.
 - Optional **Ask for advice…** previews at most 8 KiB including instructions and the question. A signed-in advisor can recommend priorities but cannot issue assignments.
 - Opt into automatic filing on a review preview. Passing internal drafts with matching evidence and current briefs move to Completed. Review failures stay visible.

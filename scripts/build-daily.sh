@@ -14,7 +14,7 @@ res="$contents/Resources"
 mkdir -p "$contents/MacOS" "$res/ui" "$res/scripts/lib" dist
 cp app/daily/{index.html,daily.js} docs/assets/spin-cap.svg "$res/ui/"
 cp scripts/org "$res/scripts/"
-cp scripts/lib/{daily,daily-navigator,daily-workers,brief,job-attention,mission,spin-runtime}.js "$res/scripts/lib/"
+cp scripts/lib/{daily,daily-context,daily-navigator,daily-workers,brief,job-attention,mission,spin-runtime}.js "$res/scripts/lib/"
 cp LICENSE "$res/"
 # Fixed Terminal launchers share the same executable resolution as the worker.
 mkdir "$res/connect"
@@ -44,7 +44,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>dev.spin.daily</string>
 <key>CFBundleExecutable</key><string>Daily</string>
 <key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>50008</string>
+<key>CFBundleVersion</key><string>50009</string>
 <key>CFBundleIconFile</key><string>SPIN</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>

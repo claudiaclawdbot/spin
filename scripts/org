@@ -171,6 +171,28 @@ const verbs = {
   brief(p) {
     ok(brief(ORG,p.pos[0],Number(p.flags.offset || 0)));
   },
+  'queue-report'(p) {
+    const [project,id,expected]=p.pos;
+    if(!validProjectId(project)||!/^daily-report-[a-f0-9-]{36}$/.test(id)) die(2,'invalid report target');
+    const context=require(path.join(selfDir,'lib','daily-context'));
+    // Serialize with the normal dispatcher. This entry point takes no freeform
+    // job text, provider, project path, implementation role or command.
+    withLock('queue',()=>{
+      if(fs.existsSync(path.join(F.runs,'STOP'))) throw Error('Workspace paused');
+      const item=readJSON(F.harness).projects?.[project];
+      if(!item||!Array.isArray(item.allowed_job_types)||!item.allowed_job_types.includes('read-only-worker')||
+        !path.isAbsolute(item.code_path)||context.hash(path.resolve(item.code_path))!==expected)
+        throw Error('Project registration changed');
+      const q=readJSON(F.queue);
+      if(q.jobs.some(j=>j.id===id||j.project_id===project&&['queued','running'].includes(j.status)))
+        throw Error('Project already has queued or running work');
+      q.jobs.push({id,project_id:project,type:'read-only-worker',description:context.request,
+        status:'queued',created_at:nowISO(),resource_class:'normal',max_runtime_seconds:300});
+      q.updated_at=nowISO();
+      writeJSONatomic(F.queue,q);
+    });
+    ok(id);
+  },
   'goal-add'(p) {
     const [id,objective] = p.pos, success = p.flags.success;
     const projects = [...new Set(String(p.flags.projects || '').split(','))];

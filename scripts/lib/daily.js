@@ -1,6 +1,6 @@
 'use strict';
-// scripts/org daily owns a separate, single-writer profile. The installed
-// runtime is a read-only source of registered folders and scoped briefings.
+// scripts/org daily owns a separate, single-writer profile. Only an explicit
+// report request can enqueue work in the installed runtime.
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
@@ -9,6 +9,7 @@ const runtime = require('./spin-runtime');
 const missions = require('./mission');
 const workers = require('./daily-workers');
 const navigator = require('./daily-navigator');
+const context = require('./daily-context');
 const {brief} = require('./brief');
 const {jobNeedsAttention} = require('./job-attention');
 const now = () => new Date().toISOString();
@@ -50,11 +51,15 @@ function projects(org) {
         // folder. Resolve and check the actual path only on explicit use.
         const dir=path.resolve(item.code_path);
         if (dir===path.parse(dir).root || /[\x00-\x1f]/.test(dir) || list.some(p=>p.dir===dir)) continue;
-        const work=jobs.filter(j=>j.project_id===id);
+        const work=jobs.filter(j=>j.project_id===id),alerts=work.filter(jobNeedsAttention);
+        const history=alerts.filter(context.historical).length;
         list.push({id:'spin-'+id,source:id,name:path.basename(dir),dir,
+          report:context.report(org,id),ticket:context.lastTicket(org,id,work),history,
+          floorPaused:fs.existsSync(path.join(org,'ceo','runs','STOP')),
+          canRequest:Array.isArray(item.allowed_job_types)&&item.allowed_job_types.includes('read-only-worker'),
           signal:digest(JSON.stringify(work.map(j=>[j.id,j.status,jobNeedsAttention(j)]))),
           running:work.filter(j=>['running','queued'].includes(j.status)).length,
-          attention:work.filter(jobNeedsAttention).length});
+          attention:alerts.length-history});
       } catch { /* Stale registration */ }
     }
   } catch { /* Daily also works without a readable installation. */ }
@@ -87,6 +92,8 @@ function analyze(text,all,target) {
   const q=words(text).join(' ');
   if (/^(?:show (?:me )?)?(?:navigator|management brief|project overview|what changed since (?:my last check|last time)|catch me up across projects)$/.test(q))
     return {mode:'answer',info:'navigator',focus:[]};
+  if (/^(?:please )?(?:plan next steps|plan the next steps|prepare assignments|plan next work)(?: across (?:all |my )?projects)?$/.test(q))
+    return {mode:'answer',info:'priorities',focus};
   const info=q.match(/\b(blocked|blockers?|stuck|needs? (?:me|you|my)|my attention|waiting on me|decisions? pending|needs? review)\b/)?'attention':
     /\b(changed|updates?|progress|commits?|worked on|finished|completed|shipped|done|latest|happened)\b/.test(q)?'updates':
     /\b(memory|pinned|decide|decided|decisions?|remember|agreed)\b/.test(q)?'memory':
@@ -161,7 +168,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   const used=()=>state.attempts.filter(a=>a.day===day()).length;
   const current=c=>state.missions.find(m=>m.id===c.mission);
   const job=m=>state.jobs.find(j=>j.id===m.current);
-  const snapshot=()=>navigator.monitor(all(),state.cards,state.seen,state.directions);
+  const snapshot=()=>navigator.monitor(all(),state.cards,state.seen,state.directions,state.missions);
   const reserved=()=>state.cards.filter(live).reduce((sum,c)=>
     sum+(current(c)?.status==='qa'?1:2)-(c.status==='running'?1:0),0);
   function status() {
@@ -226,6 +233,72 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     log(c,'Captured from '+source);
     state.cards.unshift(c);
     return c;
+  }
+  function department(id,keys=[],watch=snapshot()) {
+    const p=all().find(x=>x.id===id);
+    check(p,'Choose a connected project.');
+    check(Array.isArray(keys)&&keys.length<=2&&new Set(keys).size===keys.length,'Choose up to two different sources.');
+    const row=watch.rows.find(x=>x.id===id);
+    const records=keys.map(key=>context.documentFor(org,p,key));
+    const summary=context.summary(row);
+    const reference=[summary,...records.map(d=>[d.name+' · '+d.at.slice(0,10)+(d.stale?' · Historical':'')+
+        (d.partial?' · Excerpt':''),d.text].join('\n'))].filter(Boolean).join('\n\n');
+    check(reference.length<=6500,'Choose a shorter selection.');
+    return {summary,records,reference,goal:row.goal,proposal:context.recommend(row),target:row.target,
+      version:context.hash([id,p.dir,row.stamp,records]),request:p.canRequest?context.request:undefined,
+      requestVersion:context.hash([id,p.dir,row.stamp]),floorPaused:p.floorPaused,running:p.running};
+  }
+  function priorities(scope) {
+    registered=projects(org);
+    const watch=snapshot(),items=[];
+    const available=Math.max(0,state.limit-used()-reserved());
+    const max=available>=2?Math.min(6,Math.floor(available/2)):6;
+    let eligible=0;
+    for(const row of watch.rows) {
+      if(!row.id||scope&&row.id!==scope||row.floorActive)continue;
+      const c=row.counts;
+      // Don't start a parallel plan for work that needs a reply or decision.
+      if(c.active||c.review||c.waiting||c.open||c.blocked)continue;
+      if(!row.goal&&!row.report&&!row.ticket?.note&&!row.last)continue;
+      if(++eligible>max)continue;
+      const brief=department(row.id,[],watch);
+      const hint=row.ticket?.note||row.report?.next||row.goal||row.report?.goal||row.last?.text;
+      items.push({project:row.id,text:brief.proposal.task,reason:brief.proposal.reason,
+        hint:hint?context.clean(hint,155):'',historical:row.ticket?.note?row.ticket.stale:!!row.report?.stale,
+        contextRequest:{project:row.id,keys:[],version:brief.version}});
+    }
+    return {items,eligible,available};
+  }
+  function outgoing(id) {
+    const from=find(id);
+    check(from?.project&&!live(from)&&all().some(p=>p.id===from.project),'Select a result from a connected project.');
+    const m=current(from);
+    const text=from.result&&from.status==='done'?from.result:m?.status==='accepted'&&!from.result?m.draft:'';
+    check(text,'Use a reviewed draft or mark the returned work complete first.');
+    return {text,from,version:context.hash([from.id,from.project,from.updated,text])};
+  }
+  function requestReport(r) {
+    registered=projects(org);
+    const p=registered.find(x=>x.id===r.project);
+    check(p?.canRequest,'Choose a registered project that allows read-only reports.');
+    check(!p.floorPaused&&!state.paused,'Workspace paused. No job was queued.');
+    check(!stopped&&!active&&!state.cards.some(live)&&!p.running,'Wait for the queue and project to be idle.');
+    check(used()<state.limit,'Daily limit reached.');
+    check(department(p.id).requestVersion===r.version,'Project changed. Recheck the report request.');
+    for(const name of ['','ceo/runs','AGENT_QUEUE.json','OMP_HARNESS.json']){
+      const file=path.join(org,name);
+      check(fs.realpathSync(file)===file,'Refusing a linked workspace.');
+    }
+    const id='daily-report-'+randomUUID();
+    transaction(()=>state.attempts.push({day:day(),runner:'floor',job:id}));
+    const result=require('node:child_process').spawnSync(process.execPath,
+      [path.join(__dirname,'../org'),'queue-report',p.source,id,context.hash(p.dir)],
+      {env:{SPIN_ROOT:path.dirname(org),PATH:'/usr/bin:/bin'},cwd:scratch,encoding:'utf8',timeout:8000});
+    registered=projects(org);
+    notify(status());
+    check(result.status===0&&result.stdout.trim()===id,
+      'Could not confirm the report request. Check the SPIN queue before retrying.');
+    return {id};
   }
   function packet(c) {
     const p=all().find(x=>x.id===c.project);
@@ -293,13 +366,29 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       seen.add(key);
       const prior=item.parent && find(item.parent);
       let extra={};
+      const {contextRequest,transfer}=item;
+      check([item.parent,contextRequest,transfer].filter(Boolean).length<=1,'Choose one context source per task.');
+      if (contextRequest) {
+        check(contextRequest.project===project,'Keep the brief in its original project.');
+        const data=department(project,contextRequest.keys);
+        check(data.version===contextRequest.version,'Project information changed. Reopen the project brief.');
+        extra={reference:data.reference,origin:'Project brief'};
+      }
+      if (transfer) {
+        const {from,text:result,version}=outgoing(transfer.id);
+        check(project&&project!==from.project&&project===transfer.to,'Confirm the destination again.');
+        const excerpt=value(transfer.excerpt,800);
+        check(version===transfer.version&&result.includes(excerpt),'The source changed or the excerpt does not match. Choose the exact passage again.');
+        const name=all().find(p=>p.id===from.project).name;
+        extra={reference:'Approved excerpt from '+context.clean(name,80)+'\n'+excerpt,origin:'Project handoff',fromCard:from.id};
+      }
       if (item.parent) {
         const last=prior && (prior.result||current(prior)?.draft);
         check(prior && !live(prior) && last && prior.project===project,'Follow up in the original project.');
         extra={parent:prior.id,prior:last.slice(0,4096)};
       }
       const existing=state.cards.find(c=>c.text===text && c.project===project && c.status!=='done' && c.parent===extra.parent);
-      const source=value(r.source||'Idea',80);
+      const source=value(extra.origin||r.source||'Idea',80);
       return {text,project,source,extra,existing:existing?.id,packet:packet({text,project,source,success:successText,...extra})};
     });
     check(rows.reduce((n,i)=>n+i.text.length,0)<=24000,'Use up to 24,000 characters total.');
@@ -331,8 +420,16 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     });
   }
   function command(r) {
+    if(r.op==='priorities')return priorities(r.project);
+    if (r.op==='requestReport') return requestReport(r);
+    if (['advicePreview','previewPlan','commitPlan'].includes(r.op)) registered=projects(org);
     if (r.op==='navigator') return {...snapshot(),advice:state.advice,thinking:!!active?.advisor};
-    if (r.op==='advicePreview') return navigator.preview(snapshot(),r.question,r.project);
+    if (r.op==='advicePreview') return navigator.preview(snapshot(),r.question,r.project,r.includeReports);
+    if (r.op==='department') { registered=projects(org); return department(r.project,r.keys); }
+    if (r.op==='transfer') {
+      const {text,version}=outgoing(r.id);
+      return {text,version};
+    }
     if (r.op==='stopAdvice') { if(active?.advisor) active.controller.abort(); return true; }
     if (r.op==='monitor') {
       const latest=projects(org);
@@ -437,7 +534,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         case 'update':
           if (r.project!==undefined && r.project!==c.project) {
             check(!r.project || all().some(p=>p.id===r.project),'Unknown project');
-            check(!c.mission && !c.result && !c.reference && !c.parent,'Capture a separate handoff to move reviewed material.');
+            check(!c.mission && !c.result && !c.reference && !c.parent && !c.origin,'Capture a separate handoff to move reviewed material.');
             c.project=r.project; c.pin=false;
           }
           if (c.mission && (r.text!==undefined && r.text!==c.text || r.success!==undefined && r.success!==c.success))
@@ -553,7 +650,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     check(!stopped&&!active&&!state.paused&&!state.cards.some(live),'Wait for an idle, unpaused queue.');
     check(used()<state.limit,'Daily limit reached.');
     check(['claude','codex'].includes(r.provider) && runners.some(a=>a.key===r.provider&&a.ready),'Choose a signed-in provider.');
-    const watch=snapshot(), packet=navigator.preview(watch,r.question,r.project);
+    registered=projects(org);
+    const watch=snapshot(), packet=navigator.preview(watch,r.question,r.project,r.includeReports);
     check(r.version===packet.version,'The summary changed. Preview it again.');
     const controller=new AbortController();
     transaction(()=>state.attempts.push({day:day(),runner:r.provider,job:'navigator-'+randomUUID()}));

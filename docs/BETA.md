@@ -25,6 +25,19 @@ The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in 
 
 Keep the distinction between views in mind. The Mac dashboard holds full local cards for search. **Owner brief** contains excerpts, and **Plan report** can include complete drafts. Neither is supplied to the advisor. The advisor sees the text in its preview, including any details you type into a goal or question. Worker sessions use their own project briefs. Daily does not keep a model running in the background or synchronize open chat histories.
 
+### Brief and delegate
+
+Try “Catch me up on Studio” with your project name, then press **⌘ J**. You can also open **Brief & delegate** in Navigator. The brief shows the owner goal, a short excerpt from the last completed result and any registered project report. The report can contain a status, a goal, two blockers and a next action. Reports older than 14 days or with unreliable dates need confirmation. Older dated queue alerts are counted separately and stay available on the original floor.
+
+1. Choose up to two sources. **Handoff** and **Receipts** read the end of the registered project records. **SPIN.md** and **README.md** read the beginning of a guide in the project folder. Daily reads these excerpts only when selected. Check for sensitive information before sharing.
+2. Choose **Prepare assignment**, edit the task and preview the worker brief. The project stays fixed. Daily rechecks the report and selected excerpts before saving or starting. A saved plan retains that snapshot. Rebuild it if the evidence changes.
+3. For a group of projects, **Plan next steps** proposes up to six separate assignments. It skips active floors and projects with unfinished Daily work. It allows at least two starts per review when possible. With fewer than two starts left, save the plan for later. A historical brief can help frame a question. A Daily text worker cannot verify the live repository from that brief.
+4. To carry one decision into another project, open a passing draft or a manual reply you marked complete. Choose **Pass an excerpt to another project…**, select up to 800 characters and choose the destination. The handoff includes the source name and that exact passage. The destination supplies its own goal and pins.
+
+**Include short progress reports** in **Ask for advice…** adds up to 650 characters per project, including possible excerpts from completed work. It starts off and shares no selected document files. The full preview still fits within 8 KiB.
+
+**Request status…** is available on idle, unpaused OMP floors that allow a read-only worker. Confirming enqueues one fixed request on the installed SPIN queue and counts one Daily attempt. The floor needs its own running controller. Its provider, retries, permissions and possible API charges apply independently. Read-only describes the worker's assignment. The controller can update its records. Closing Daily leaves queued floor work in place. A completed job needs a matching outcome and receipt before Navigator displays its report. Check the original floor if evidence is missing.
+
 ### Plan work across projects
 
 In **Today**, enter “For Studio, write a launch note and for Northwind, draft an email.” Replace the examples with the names of folders you connected. Press **⌘ J** or choose **Ask Navigator**.
