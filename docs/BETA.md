@@ -16,6 +16,15 @@ open 'dist/SPIN Daily.app'
 
 The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in [beta validation](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml) also builds the app. This is an ad-hoc signed development build. It has no Apple notarization or automatic updates. To keep it, copy SPIN Daily.app into your personal Applications folder. Leave SPIN.app in place.
 
+### Manage by exception
+
+1. Open **Navigator** in the sidebar or press **⌘ J** with an empty composer and Auto project selected. **Set goal** gives a project up to 180 characters of direction. That goal appears in its new worker briefs and in the advisor preview when the project is included.
+2. The overview updates from Daily activity and checks the installed SPIN queue about once a minute while the window is running. It uses project names, goals, counts and links to the relevant task or floor. Open a row to inspect the underlying work. **Mark updates seen** saves a local checkpoint across restarts. It leaves unresolved work in **Needs you**.
+3. For a second opinion, choose **Ask for advice…**. Choose one project or all, preview the exact prompt and select a signed-in Codex or Claude Code account. The 8 KiB limit includes instructions, question and summaries. Changed projects appear first. The preview shows omissions. Choose a single project to inspect one that did not fit. Each request uses one start on an idle queue. Only the latest recommendation is retained, and it cannot launch work.
+4. For routine internal drafts, check **Let Navigator file passing internal drafts** on the review preview. This applies to that run only. Navigator checks the exact draft, both receipts and the current brief before filing it in **Completed**. Inspect or reopen it there. A failed review, changed goal, changed notes or missing evidence still needs attention. Filing cannot send, publish, deploy or authorize spending.
+
+Keep the distinction between views in mind. The Mac dashboard holds full local cards for search. **Owner brief** contains excerpts, and **Plan report** can include complete drafts. Neither is supplied to the advisor. The advisor sees the text in its preview, including any details you type into a goal or question. Worker sessions use their own project briefs. Daily does not keep a model running in the background or synchronize open chat histories.
+
 ### Plan work across projects
 
 In **Today**, enter “For Studio, write a launch note and for Northwind, draft an email.” Replace the examples with the names of folders you connected. Press **⌘ J** or choose **Ask Navigator**.
@@ -32,7 +41,7 @@ In **Today**, enter “For Studio, write a launch note and for Northwind, draft 
 1. In **Today**, paste the useful part of a chat and pick a source. Daily previews the matching project and available pin count locally. Ambiguous names go to Inbox. Choose another project if needed. Use **Capture** (Cmd+Return) to save one card or **Ask Navigator** for a plan. Cmd+K searches saved work. Use the plus beside Projects for another local folder.
 2. Open a card. Set an objective and acceptance criteria with Edit. Pin decisions you want other tasks in this project to use. New briefs include up to four recent pins of 800 characters each. Completed cards drop out of memory. A registered project can preview and attach a snapshot of its current handoff and recent receipts.
 3. For a manual handoff, choose **Hand off…**. **Copy only** leaves the task unchanged. **Copy & track** marks it as handed off. **Copy & open** also opens ChatGPT, Claude or Grok web in your browser, or the selected folder in Grok Build / Cursor. For OMP, copy into your existing session. Paste the brief yourself. **Add result** brings a reply back for review. Daily does not scrape, sync or send messages into existing chats.
-4. For an internal draft, choose Review brief & delegate. Check the information and both providers before starting. The writer and reviewer run in separate sessions and can use the same account. The reviewer must return evidence. The coordinator can request one revision. A successful review still requires an owner decision to mark the task complete.
+4. For an internal draft, choose Review brief & delegate. Check the information and both providers before starting. The writer and reviewer run in separate sessions and can use the same account. The reviewer must return evidence. The coordinator can request one revision. Passing drafts wait for your decision by default. Optional filing is described above.
 5. Navigator in **Today** puts reviews and blockers first. Select a task to open details and press Esc to return. **Needs you** lists all reviews and failures. **Owner brief** summarizes up to eight decisions and 25 projects. It contains cross-project excerpts. Review it before copying. Old floor alerts are read-only. Resolve them in the original workspace.
 
 ### Connect agents

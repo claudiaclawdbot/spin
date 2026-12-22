@@ -20,6 +20,10 @@ Ask what changed, split a goal into project briefs and review the results togeth
 
 SPIN Daily is a local Mac companion for people working across multiple projects and AI tools. In **Today**, Navigator puts returned work and blockers first. Review a result, delegate a task or hand it off directly from the list. Details open when you select an item. **Owner brief** summarizes decisions across projects.
 
+Open **Navigator** in the sidebar to see which projects changed since your last check. Set one short goal per project. Daily tracks progress locally while the window is open. Optional **Ask for advice…** previews a summary of up to 8 KiB before you choose a signed-in account. Task bodies, pinned notes, drafts and files stay out of the model’s overview.
+
+For routine internal drafts, check **Let Navigator file passing internal drafts** before starting a review. Verified results move to **Completed**. Review failures and manual replies stay visible. You can reopen the result and inspect the evidence. [How Navigator manages context](docs/BETA.md#manage-by-exception).
+
 The original **SPIN for Mac** remains the OMP and cmux workspace. Each project has its own agent, context, job queue, handoffs and receipts. Navigator coordinates across those projects. The original runtime handles approvals and provider fallback. Daily can read registered projects and selected reports while keeping its own inbox and queue separate.
 
 | When you want to… | In Daily |

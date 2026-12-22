@@ -8,6 +8,9 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50008** adds a Navigator overview with project goals, changes since your last check and links to the next decision. Daily watches local queue changes while open without starting a model.
+- Optional **Ask for advice…** previews at most 8 KiB including instructions and the question. A signed-in advisor can recommend priorities but cannot issue assignments.
+- Opt into automatic filing on a review preview. Passing internal drafts with matching evidence and current briefs move to Completed. Review failures stay visible.
 - **Build 50007** lets you edit a blocked draft locally without starting another agent. The card keeps the original draft and labels the correction separately. Feedback shows the round that produced it, even if the next round was blocked.
 - New briefs respect explicit format and length requirements. Output-only requests no longer ask for a separate list of assumptions or next steps.
 - **Build 50006** adds **Check usage** for signed-in Claude Code and Codex accounts. A slow account check offers **Recheck**. A provider limit holds only tasks using that provider and shows the reset time when available.

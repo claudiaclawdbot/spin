@@ -114,6 +114,7 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         if !loaded { pending.append(data); return }
         if let response = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
            let board = (response["result"] ?? response["state"]) as? [String:Any],
+           board["cards"] is [[String:Any]],
            let rows = board["projects"] as? [[String:Any]] {
             projects.removeAll()
             for row in rows {

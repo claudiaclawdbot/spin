@@ -24,7 +24,7 @@ const button=(op,label,cls='',data='')=>`<button class="${cls}" data-act="${op}"
 const names={omp:'OMP',codex:'Codex',claude:'Claude Code'};
 const labels={today:'Today',inbox:'All work',review:'Needs you',waiting:'In progress',done:'Completed'};
 const stages={open:'Open',blocked:'Blocked',queued:'Queued',running:'Running',review:'Review',waiting:'Handed off',done:'Done'};
-const badge=c=>`<span class="pill ${c.status}">${c.status==='running'?(c.phase==='qa'?'Reviewing':'Drafting'):stages[c.status]}</span>`;
+const badge=c=>`<span class="pill ${c.status}">${c.status==='done'&&c.filed?'Filed':c.status==='running'?(c.phase==='qa'?'Reviewing':'Drafting'):stages[c.status]}</span>`;
 const panelHeader=(label,action='dismiss')=>`<div class="panelHead"><h2>${label}</h2>${button(action,icon('close')+'<span hidden>Close</span>')}</div>`;
 const short=d=>new Date(d).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
 let seq=0,view='today',selected='',board,toastTimer,prepared;
@@ -172,8 +172,11 @@ function draw(next) {
   const nav=(key,title)=>button('nav',title+`<small>${items(key).length||''}</small>`,key===view?'current':'',key);
   $('nav').innerHTML=Object.entries(labels).map(([key,label])=>nav(key,icon(key)+`<span class="grow">${label}</span>`)).join('');
   $('projects').innerHTML=board.projects.map(p=>nav(p.id,tile(p)+`<span class="grow ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>`)).join('')||button('folder','＋ Connect folder');
-  $('bottom').innerHTML=button('owner',icon('note')+'Owner brief')+button('settings',icon('agents')+'Agents & limits')+button('spin',icon('open')+'Open SPIN floors');
+  const updates=board.navigator.changed;
+  $('bottom').innerHTML=button('navigator',icon('spark')+'<span class="grow">Navigator</span><small>'+(board.navigator.thinking?'Busy':updates||'')+'</small>')+button('settings',icon('agents')+'Agents & limits')+button('spin',icon('open')+'Open SPIN floors');
   drawList(); drawSide(); drawDock(); hint();
+  if($('modal').open && $('watchVersion') && $('watchVersion').dataset.version!==board.navigator.version)
+    $('watchVersion').hidden=false;
 }
 function nextAction(c){
   if (!c) {
@@ -195,7 +198,7 @@ function nextAction(c){
     ${button('select',`<span class="title">${esc(c.text)}</span><p>${esc(desc||'Check the latest work.')}</p>`,'recommend',c.id)}
     <div class="row wrap">${button(op,label+icon('right'),'primary small',c.id)}
     ${c.status==='open'?button('quickCopy','Hand off…','quiet small',c.id):''}
-    ${button('owner','Owner brief','accent small')}</div></div>`;
+    ${button('navigator','Project overview','accent small')}</div></div>`;
 }
 function drawList(){
   const q=$('search').value.trim().toLowerCase(),p=project(view);
@@ -235,6 +238,7 @@ function drawSide(){
       <div class="row between">${badge(c)}<small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}</small></div>
       <div class="copy">${esc(c.text)}</div>
       ${c.reason?`<p class="box danger">${esc(c.reason)}</p>`:''}
+      ${c.status==='done'&&c.filed?'<small>Navigator filed this internal draft after the review passed. No external action was taken.</small>':''}
       ${c.status==='blocked'?usageButton(c.limitRunner):''}
       ${output(resultLabel(c),c.result)}
       ${output(c.phase==='accepted'?'Reviewed draft':'Draft',c.draft)}
@@ -259,6 +263,7 @@ function drawSide(){
     <div class="focus stack"><h2 class="copy">${esc(p.name)}</h2>
     <p>${list.length} active · ${list.filter(needs).length} need review</p>
     <small class="copy">${esc(p.dir)}</small></div>
+    ${button('direction','Project goal…','quiet',p.id)}
     ${p.source?`<div class="section stack"><h3>Installed SPIN floor</h3>
       <p>${p.running} queued or running · ${p.attention} unresolved alerts, including older jobs.</p>
       ${button('floor','View handoff & receipts','quiet',p.id)}</div>`:''}
@@ -284,7 +289,7 @@ function modal(title,body) {
 }
 function human(packet) {
   return [
-    'Project · '+packet.project,packet.objective,'Success\n'+packet.acceptance,
+    'Project · '+packet.project,packet.goal?'Project goal\n'+packet.goal:'',packet.objective,'Success\n'+packet.acceptance,
     packet.notes.length?'Project notes\n'+packet.notes.join('\n\n'):'',
     packet.reference?'SPIN handoff (reference only)\n'+packet.reference:'',
     packet.lastReturn?'Previous result\n'+packet.lastReturn:'',
@@ -386,6 +391,8 @@ function runnerChoices(){
   // Use a verified account when available. Never infer OMP login from --help.
   return board.runners.filter(a=>a.ready).sort((a,b)=>Number(signed(b))-Number(signed(a)));
 }
+const filingOption=()=>`<label class="fileOption"><input type="checkbox" id="autoFile"><span>Let Navigator file passing internal drafts
+  <small>Moves verified drafts to Completed. Blockers and manual replies still need you. Nothing is sent or published.</small></span></label>`;
 function chooseTeam(ready){
   if (!ready.length) return;
   for (const lane of ['writer','reviewer']) {
@@ -437,6 +444,7 @@ async function previewPlan(group){
     <p>${esc(issue||('Allow '+minimum+' to '+(minimum+2*n)+' starts including revisions. '+left+' available after queued work. Provider charges may apply. '+(left<minimum+2*n?'A revision may hit the limit.':'')))}</p>
     ${rows.map(({packet},i)=>`<div class="assignment"><span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
       <div class="copy box">${esc(human(packet))}</div></details></div>`).join('')}
+    ${issue?'':filingOption()}
     <div class="row wrap actions">${group?button('group','Back','quiet',group):button('editPlan','Back','quiet')+button('commitPlan','Save plan','quiet grow','save')}
       ${issue?button('settings','Agents & limits','primary grow'):button('commitPlan',board.paused?'Queue plan':(n===1?'Start review':'Start '+n+' reviews'),'primary grow','start')}</div>`);
   chooseTeam(ready);
@@ -450,7 +458,7 @@ async function commitPlan(key){
   saving=true;
   try {
     const res=await call('commitPlan',{action:key,group:plan.group,items:plan.items,source:plan.source,preview:JSON.stringify(plan.packets),
-      writer:$('writer')?.value,reviewer:$('reviewer')?.value});
+      writer:$('writer')?.value,reviewer:$('reviewer')?.value,autoFile:$('autoFile')?.checked});
     if($('capture').value===plan.original) {$('capture').value='';$('source').value='Idea';}
     $('modal').close();
     board=res; navigate('today');
@@ -464,6 +472,59 @@ function exportText(text){
   return call('export',{text}).then(saved=>{if(saved)toast('Markdown saved');});
 }
 
+let watch, adviceRequest;
+async function showNavigator(){
+  const fresh=await call('monitor');
+  if(fresh) draw(fresh);
+  watch=await call('navigator');
+  const {rows,changed,advice,thinking,version}=watch;
+  const total=key=>rows.reduce((n,row)=>n+row.counts[key],0);
+  const intro=changed?changed+' project'+(changed===1?'':'s')+' with updates':'You’re up to date';
+  const inspectLabel={blocked:'Resolve blocker',review:'Review result',waiting:'Check handoff',done:'View latest',open:'Open next task',running:'View run',queued:'View queue'};
+  const rowHTML=r=>{
+    const n=r.counts;
+    const counts=[[n.blocked,'blocked'],[n.review,'for review'],[n.active,'running or queued'],[n.open,'open'],[n.waiting,'handed off'],
+      [n.pins,'pinned'],[n.done,'completed'],[r.floorActive,'on the floor'],[r.floorAlerts,'floor alerts']].filter(([k])=>k).map(pair=>pair.join(' '));
+    const review=r.action==='floor'?button('floor','View floor alerts','primary small',r.id):
+      r.target?button('jump',inspectLabel[r.action]||'View task',n.blocked||n.review?'primary small':'quiet small',r.target):'';
+    return `<div class="stack overviewRow">
+      <div class="row between"><b>${esc(r.name)}</b>${r.changed?'<small class="accent">Updated</small>':''}</div>
+      ${r.goal?'<p>'+esc(r.goal)+'</p>':''}
+      <small>${counts.join(' · ')||'No work yet'}</small>
+      <div class="row wrap">${review}${r.id?button('direction',r.goal?'Edit goal':'Set goal','accent small',r.id)+button('goProject','Open project','accent small',r.id):''}</div></div>`;
+  };
+  modal('Navigator',`<div class="focus stack"><h2>${intro}</h2>
+    <p>${total('blocked')} blocked · ${total('review')} for review · ${total('active')} active · ${total('filed')} filed by Navigator</p>
+    <small>Local overview · No model starts. View a project to inspect its work.</small></div>
+    <div class="row wrap">${thinking?button('stopAdvice','Stop recommendation','danger'):button('question','Ask for advice…','primary grow')}
+      ${button('owner','Owner brief','quiet')}${button('navigator','Refresh','quiet')}</div>
+    <p id="watchVersion" data-version="${version}" class="box warn" hidden>Work changed. Refresh to see the latest updates.</p>
+    ${advice?`<details class="assignment" ${advice.version===version?'open':''}><summary>Last recommendation · ${esc(names[advice.provider])} · ${short(advice.at)}${advice.version!==version?' · Earlier snapshot':''}</summary>
+      <p class="copy">${esc(advice.question)}</p><div class="copy box">${esc(advice.text)}</div></details>`:''}
+    ${rows.map(rowHTML).join('')||'<p>Connect a folder or capture a task to begin.</p>'}
+    ${changed?'<div class="actions row">'+button('seen','Mark updates seen','quiet grow')+'</div>':''}`);
+}
+function questionForm(){
+  modal('Ask for advice',`<p>Navigator can compare goals and progress. The model gets your question, project names, saved goals and status counts. Task text, notes, drafts and files stay out.</p>
+    <label>Question<textarea id="question" maxlength="400" rows="3">${esc(adviceRequest?.question||'What needs my attention first, and what can keep moving without me?')}</textarea></label>
+    <label>Scope<select id="scope"><option value="*">All projects</option>${watch.rows.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')}</select></label>
+    <div class="row wrap">${button('navigator','Back','quiet')}${button('previewAdvice','Preview what will be sent','primary grow')}</div>`);
+  $('scope').value=adviceRequest?.project??'*';
+}
+async function previewAdvice(){
+  const question=$('question').value.trim(),project=$('scope').value==='*'?undefined:$('scope').value;
+  const packet=await call('advicePreview',{question,project});
+  adviceRequest={question,project,version:packet.version};
+  const ready=runnerChoices().filter(r=>['claude','codex'].includes(r.key));
+  const reason=board.navigator.thinking||board.paused||board.cards.some(active)?'The queue must be idle and unpaused.':
+    board.limit<=board.used?'Daily limit reached.':!ready.length?'Sign in to Claude Code or Codex first.':'';
+  modal('Navigator preview',`<b>${packet.included} of ${packet.total} projects · ${packet.bytes.toLocaleString()} of 8,192 bytes</b>
+    ${packet.included<packet.total?'<p class="box warn">Only the projects listed below fit. Narrow the scope to include another project.</p>':''}
+    <div class="box copy" id="advisorPacket">${esc(packet.prompt)}</div>
+    ${reason?'<p>'+reason+'</p>':'<label>Advisor<select id="advisor">'+ready.map(r=>'<option value="'+r.key+'">'+names[r.key]+'</option>').join('')+'</select></label>'}
+    <p>One start. Provider usage or charges may apply. Advice cannot start work. Only the latest recommendation is saved locally.</p>
+    <div class="row wrap actions">${button('editQuestion','Back','quiet')}${reason?button('settings','Agents & limits','quiet grow'):button('advise','Get recommendation','primary grow')}</div>`);
+}
 
 async function action(op,key) {
   const c=card(),id=c?.id;
@@ -474,6 +535,32 @@ async function action(op,key) {
   };
   const copy=async text=>{ if(!await call('copy',{text})) throw Error('Clipboard unavailable.'); toast('Copied to clipboard'); };
   switch(op) {
+    case 'navigator':return showNavigator();
+    case 'goProject':$('modal').close();navigate(key);return inspect('',true);
+    case 'seen':{
+      draw(await call('seen',{version:watch.version}));return showNavigator();
+    }
+    case 'direction':{
+      const row=(await call('navigator')).rows.find(r=>r.id===key);
+      if(!row) throw Error('Project no longer connected.');
+      return modal('Project goal',`<p>${esc(row.name)} · Set a short direction for new briefs in this project. It also appears in Navigator’s advice preview.</p>
+        <label>Goal<textarea id="goal" rows="3" maxlength="180" placeholder="What does success look like?">${esc(row.goal)}</textarea></label>
+        <small>Leave blank to clear the goal.</small>${button('saveDirection','Save goal','primary',key)}`);
+    }
+    case 'saveDirection':draw(await call('direction',{project:key,goal:$('goal').value.trim()}));return showNavigator();
+    case 'question':adviceRequest=null;return questionForm();
+    case 'editQuestion':return questionForm();
+    case 'previewAdvice':return previewAdvice();
+    case 'stopAdvice':await call('stopAdvice');return showNavigator();
+    case 'advise':{
+      const request={...adviceRequest,provider:$('advisor').value};
+      modal('Navigator','<p id="thinking">Preparing a recommendation. You can keep working.</p>'+button('stopAdvice','Stop recommendation','quiet'));
+      const waiting=$('thinking');
+      try {await call('advise',request);}
+      catch(err){if($('modal').open&&$('thinking')===waiting)await showNavigator();throw err;}
+      if($('modal').open&&$('thinking')===waiting)return showNavigator();
+      return toast('Your recommendation is in Navigator.');
+    }
     case 'desktopCheck':{
       const bytes=crypto.getRandomValues(new Uint8Array(4));
       const label='SPIN-'+Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('').toUpperCase();
@@ -500,9 +587,10 @@ async function action(op,key) {
     case 'ask':{
       const text=$('capture').value.trim();
       const scope=project($('target').value);
-      if (!text) return briefing('overview',scope?[scope.id]:[]);
+      if (!text) return scope?briefing('overview',[scope.id]):showNavigator();
       const answer=await call('ask',{text,project:$('target').value});
       if(text!==$('capture').value.trim()) return;
+      if(answer.info==='navigator') return showNavigator();
       if(answer.mode==='answer') return briefing(answer.info,answer.focus,text);
       return beginPlan(answer.items);
     }
@@ -667,11 +755,12 @@ async function action(op,key) {
         <p>${packet.reviewDraft?'Send the saved draft straight to the reviewer. A requested revision may use the selected writer and one more review.':'Both sessions receive this brief. A review takes two to four starts, including one possible revision.'} Provider usage or charges may apply.</p>
         <p id="routeWarning" class="box warn" hidden></p>
         <p>${left} ${left===1?'start':'starts'} available after queued work. ${left<minimum?'Daily limit too low for this run.':left<minimum+2?'A revision could exceed your limit.':''} ${board.paused?'Queue is paused.':''}</p>
+        ${ready.length&&left>=minimum&&!c.pin&&!c.result?filingOption():''}
         <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('settings','Agents & limits','quiet grow')}
         ${ready.length&&left>=minimum?button('run',board.paused?'Queue for later':packet.reviewDraft?'Review saved draft':'Start review cycle','primary grow'):''}</div>`);
       chooseTeam(ready);return;
     }
-    case 'run':return change('run',{preview:JSON.stringify(prepared),writer:$('writer').value,reviewer:$('reviewer').value});
+    case 'run':return change('run',{preview:JSON.stringify(prepared),writer:$('writer').value,reviewer:$('reviewer').value,autoFile:$('autoFile')?.checked});
     case 'justCopy':await copy(human(prepared));return $('modal').close();
     case 'sendCopy':case 'copyOpen': {
       const to=$('destination').value;
@@ -731,6 +820,11 @@ $('glass').innerHTML=icon('search');$('import').innerHTML=icon('clip');
   draw(await call('state'));
   if (!$('nav').children.length || !$('heading').textContent.includes('Today') || !$('queue').children.length || !$('agents').children.length || !$('detail').hidden) throw Error('Navigator failed to initialize.');
   await call('smoke');
+  // The installed floor registry is local. Never start a model from a timer.
+  setInterval(async()=>{
+    try {const changed=await call('monitor');if(changed)draw(changed);}
+    catch {toast('Could not refresh the local project overview.');}
+  },60000);
   await checkAgents();
 })().catch(e=>toast(e.message));
 

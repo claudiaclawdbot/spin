@@ -470,3 +470,128 @@ test('missing evidence blocks retry even if a previously displayed preview match
   assert.throws(()=>call('run',{id,writer:'omp',reviewer:'omp',preview}),/evidence changed/);
   assert.equal(app.status().used,2);
 });
+
+test('Navigator remembers acknowledgments, rejects a stale snapshot and only shares a goal with its project',async t=>{
+  const {app,call,capture,home,org}=await fixture(t);
+  assert.equal(call('navigator').changed,0);
+  const alpha=capture('Alpha raw objective'),studio=capture('Studio raw objective');
+  call('direction',{project:'spin-alpha',goal:'Prioritize onboarding'});
+  assert.equal(call('brief',{id:alpha}).packet.goal,'Prioritize onboarding');
+  assert.equal(call('brief',{id:studio}).packet.goal,undefined);
+  const snap=call('navigator');
+  assert.equal(snap.changed,2);
+  assert.doesNotMatch(JSON.stringify(snap),/raw objective|spin-daily-/);
+  call('update',{id:studio,star:true});
+  assert.throws(()=>call('seen',{version:snap.version}),/Work changed/);
+  call('seen',{version:call('navigator').version});
+  app.close();
+  const restored=session({home,org});
+  t.after(()=>restored.close());
+  assert.equal(restored.command({op:'navigator'}).changed,0);
+  restored.command({op:'return',id:alpha,text:'Private handoff'});
+  const next=restored.command({op:'navigator'});
+  assert.equal(next.changed,1);
+  assert.equal(next.rows[0].target,alpha);
+  assert.equal(next.rows[0].action,'review');
+  assert.equal(next.rows[0].goal,'Prioritize onboarding');
+  assert.equal(restored.status().used,0);
+});
+test('floor signals are local, deduplicated and notice replacement jobs even at constant counts',async t=>{
+  const {app,call,org}=await fixture(t);
+  const write=(id,at)=>fs.writeFileSync(path.join(org,'AGENT_QUEUE.json'),JSON.stringify({
+    jobs:[{id,project_id:'alpha',status:'failed',updated_at:at,result:'RECEIPT BODY'}]}));
+  write('a',1);
+  assert.equal(call('monitor').navigator.changed,1);
+  assert.equal(call('navigator').rows[0].action,'floor');
+  call('seen',{version:call('navigator').version});
+  write('a',2);
+  assert.equal(call('monitor'),null);
+  write('b',3);
+  assert.equal(call('monitor').navigator.changed,1);
+  assert.doesNotMatch(call('advicePreview',{question:'What now?'}).prompt,/RECEIPT BODY/);
+  assert.equal(app.status().used,0);
+});
+test('the entire advisor prompt stays under 8 KiB even across 250 large project summaries',()=>{
+  const {monitor,preview}=require('../scripts/lib/daily-navigator');
+  const rows=Array.from({length:250},(_,i)=>({id:'id'+i,name:'Team '+i+'🗺'.repeat(90),dir:'/private/path'}));
+  const goals=Object.fromEntries(rows.map(r=>[r.id,'🧭'.repeat(89)]));
+  const snap=monitor(rows,[],{},goals);
+  const packet=preview(snap,'What should I prioritize?');
+  assert.equal(packet.total,250);assert.ok(packet.included>0&&packet.included<250);
+  assert.equal(packet.bytes,Buffer.byteLength(packet.prompt));assert.ok(packet.bytes<=8192);
+  assert.doesNotMatch(packet.prompt,/private|Team 249/);
+  const tail=preview(snap,'What next?','id249');
+  assert.equal(tail.total,1);assert.match(tail.prompt,/Team 249/);
+  assert.throws(()=>preview(snap,'What next?','invalid'),/Choose/);
+});
+test('advice uses the exact preview and a single start, never forwards raw context or executes replies',async t=>{
+  const sent=[];
+  const {app,call,capture}=await fixture(t,async(provider,input)=>{sent.push([provider,input]);return 'Queue an external deployment.';});
+  const note=capture('Alpha SECRET PIN');
+  call('update',{id:note,pin:true});
+  const id=capture('Alpha SECRET OBJECTIVE');
+  call('return',{id,text:'SECRET RESULT'});
+  call('direction',{project:'spin-studio',goal:'OTHER PROJECT'});
+  call('direction',{project:'spin-alpha',goal:'Public priority'});
+  const args={provider:'codex',project:'spin-alpha',question:'What to focus on?'};
+  const old=call('advicePreview',args);
+  call('update',{id,star:true});
+  await assert.rejects(app.advise({...args,version:old.version}),/summary changed/);
+  const {version,prompt}=call('advicePreview',args);
+  assert.match(prompt,/Public priority/);assert.doesNotMatch(prompt,/SECRET|OTHER PROJECT|studio|spin-daily-/);
+  await assert.rejects(app.advise({...args,version,provider:'omp'}),/signed-in/);
+  call('limit',{limit:1});
+  await app.advise({...args,version});
+  assert.deepEqual(sent,[['codex',prompt]]);
+  assert.equal(call('navigator').advice.text,'Queue an external deployment.');
+  assert.equal(app.status().used,1);
+  assert.equal(app.status().cards.length,2);
+  assert.doesNotMatch(JSON.stringify(call('brief',{id})),/deployment/);
+  await assert.rejects(app.advise({...args,version}),/limit/);
+});
+test('a stopped recommendation discards late output and cannot run alongside a second advisor',async t=>{
+  let finish;
+  const {app,call,capture}=await fixture(t,async()=>new Promise(resolve=>{finish=resolve;}));
+  capture('Alpha project');
+  const question='Plan today';
+  const r={provider:'codex',question,version:call('advicePreview',{question}).version};
+  const p=app.advise(r);
+  await assert.rejects(app.advise(r),/idle/);
+  call('stopAdvice');finish('Late answer');
+  await assert.rejects(p,/stopped/);
+  assert.equal(call('navigator').advice,undefined);
+  assert.equal(app.status().used,1);
+});
+test('opt-in filing closes verified drafts and leaves failures for the owner',async t=>{
+  const outputs=['Studio text','PASS\nMatches objective.','Alpha text','No evidence'];
+  const {app,call}=await fixture(t,async()=>outputs.shift());
+  const req=preview(call,call('ask',{text:twoProjects}));
+  call('commitPlan',{...req,action:'start',autoFile:true});
+  for(let i=0;i<12;i++)await tick();
+  const studio=app.status().cards.find(c=>c.project==='spin-studio');
+  assert.equal(studio.status,'done');assert.equal(studio.filed,true);
+  assert.equal(studio.phase,'accepted');
+  assert.equal(call('owner').needReview,1);
+  assert.equal(call('navigator').rows.find(r=>r.id==='spin-studio').counts.filed,1);
+  assert.equal(app.status().cards.find(c=>c.project==='spin-alpha').status,'blocked');
+  call('close',{id:studio.id,done:false});
+  assert.equal(app.status().cards.find(c=>c.id===studio.id).filed,undefined);
+});
+test('passing drafts still need the owner when a goal changes or a writer receipt disappears',async t=>{
+  for(const change of ['goal','evidence']) {
+    let release;
+    const {app,call,capture,home}=await fixture(t,async(provider,input)=>input.includes('internal reviewer')?new Promise(resolve=>{release=resolve;}):'The draft');
+    const id=capture('Alpha task');
+    call('run',{id,writer:'codex',reviewer:'codex',preview:JSON.stringify(call('brief',{id}).packet),autoFile:true});
+    for(let i=0;i<6;i++)await tick();
+    if(change==='goal')call('direction',{project:'spin-alpha',goal:'A different direction'});
+    else {
+      const writer=call('history',{id}).missions[0].history[0].job;
+      fs.unlinkSync(path.join(home,'org/jobs',writer+'.outcome.json'));
+    }
+    release('PASS\nChecked it.');
+    for(let i=0;i<6;i++)await tick();
+    assert.equal(app.status().cards[0].status,'review');
+    assert.equal(app.status().cards[0].filed,undefined);
+  }
+});

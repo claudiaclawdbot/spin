@@ -8,6 +8,7 @@ const {randomUUID,createHash} = require('node:crypto');
 const runtime = require('./spin-runtime');
 const missions = require('./mission');
 const workers = require('./daily-workers');
+const navigator = require('./daily-navigator');
 const {brief} = require('./brief');
 const {jobNeedsAttention} = require('./job-attention');
 const now = () => new Date().toISOString();
@@ -51,6 +52,7 @@ function projects(org) {
         if (dir===path.parse(dir).root || /[\x00-\x1f]/.test(dir) || list.some(p=>p.dir===dir)) continue;
         const work=jobs.filter(j=>j.project_id===id);
         list.push({id:'spin-'+id,source:id,name:path.basename(dir),dir,
+          signal:digest(JSON.stringify(work.map(j=>[j.id,j.status,jobNeedsAttention(j)]))),
           running:work.filter(j=>['running','queued'].includes(j.status)).length,
           attention:work.filter(jobNeedsAttention).length});
       } catch { /* Stale registration */ }
@@ -83,6 +85,8 @@ function analyze(text,all,target) {
   const specific=target && target!=='auto'?all.find(p=>p.id===target):null;
   const focus=hits.length?hits.map(p=>p.id):specific?[specific.id]:[];
   const q=words(text).join(' ');
+  if (/^(?:show (?:me )?)?(?:navigator|management brief|project overview|what changed since (?:my last check|last time)|catch me up across projects)$/.test(q))
+    return {mode:'answer',info:'navigator',focus:[]};
   const info=q.match(/\b(blocked|blockers?|stuck|needs? (?:me|you|my)|my attention|waiting on me|decisions? pending|needs? review)\b/)?'attention':
     /\b(changed|updates?|progress|commits?|worked on|finished|completed|shipped|done|latest|happened)\b/.test(q)?'updates':
     /\b(memory|pinned|decide|decided|decisions?|remember|agreed)\b/.test(q)?'memory':
@@ -157,6 +161,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   const used=()=>state.attempts.filter(a=>a.day===day()).length;
   const current=c=>state.missions.find(m=>m.id===c.mission);
   const job=m=>state.jobs.find(j=>j.id===m.current);
+  const snapshot=()=>navigator.monitor(all(),state.cards,state.seen,state.directions);
   const reserved=()=>state.cards.filter(live).reduce((sum,c)=>
     sum+(current(c)?.status==='qa'?1:2)-(c.status==='running'?1:0),0);
   function status() {
@@ -165,7 +170,9 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const byId=new Map(state.missions.map(m=>[m.id,m])), reviews=new Map();
     for (const j of state.jobs)
       if (j.role==='qa' && j.status==='completed' && j.submission) reviews.set(j.mission_id,j.round);
+    const watch=snapshot();
     return {projects:all(),runners,lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:state.limit,paused:state.paused,
+      navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
       cards:state.cards.map(({packet,previousReturns,prior,...c})=>{
         const m=byId.get(c.mission);
         return {...c,phase:m?.status,round:m?.round,draft:m?.draft,feedback:m?.feedback,reviewRound:reviews.get(c.mission)};
@@ -225,6 +232,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const memory=c.project ? state.cards.filter(x=>x.id!==c.id && x.project===c.project && x.pin && x.status!=='done')
       .sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,4).map(x=>(x.result||(current(x)?.status==='accepted' && current(x).draft)||x.text).slice(0,800)) : [];
     const brief={project:p?.name || 'Inbox', objective:c.text, acceptance:c.success, source:c.source,
+      goal:p && state.directions?.[p.id] || undefined,
       notes:memory, reference:c.reference || undefined, lastReturn:(c.result||(current(c)?.status==='accepted' && current(c).draft)||c.prior||undefined)?.slice(0,4096)};
     const m=c.limitRunner && c.status==='blocked' && current(c);
     if (m?.draft && job(m)?.role==='qa' && digest(JSON.stringify(brief))===m.briefHash) {
@@ -246,6 +254,9 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     check(!hits.length || hits.length===1 && hits[0].id===c.project,'Review the project names before delegating.');
     const next=packet(c);
     check(JSON.stringify(next)===r.preview,'Context changed. Review the updated brief first.');
+    // Limited to this explicitly started internal draft cycle.
+    c.autoFile=r.autoFile===true;
+    delete c.filed;
     if (next.reviewDraft) {
       const m=current(c);
       missions.retryReview(state,lanes,m.id,now());
@@ -305,7 +316,30 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const minimum=packets.reduce((sum,p)=>sum+(p.reviewDraft?1:2),0);
     check(state.limit-used()-reserved()>=minimum,'Not enough starts remaining. Save the plan or reduce the task count.');
   }
+  function canFile(c,m,review) {
+    if(!c.autoFile||c.pin||c.result||m.status!=='accepted'||review.submission?.verdict!=='pass') return false;
+    const writer=state.jobs.find(j=>j.mission_id===m.id && j.round===m.round && j.role==='delivery');
+    const hash=digest(m.draft);
+    // Rebuild the original context without substituting the new result.
+    const fresh=packet({...c,mission:undefined,prior:c.packet.lastReturn});
+    if(m.accepted_hash!==hash || m.briefHash!==digest(JSON.stringify(fresh))) return false;
+    return [writer,review].every(j=>{
+      if(j?.status!=='completed'||j.submission?.hash!==hash||!/^mission-[a-f0-9-]+$/.test(j.id)) return false;
+      const receipt=load(path.join(home,'org','jobs',j.id+'.outcome.json'),null);
+      return receipt?.id===j.id && receipt.draft_hash===hash && receipt.verdict===j.submission.verdict
+        && receipt.output_hash===digest(j.submission.text);
+    });
+  }
   function command(r) {
+    if (r.op==='navigator') return {...snapshot(),advice:state.advice,thinking:!!active?.advisor};
+    if (r.op==='advicePreview') return navigator.preview(snapshot(),r.question,r.project);
+    if (r.op==='stopAdvice') { if(active?.advisor) active.controller.abort(); return true; }
+    if (r.op==='monitor') {
+      const latest=projects(org);
+      if (JSON.stringify(latest)===JSON.stringify(registered)) return null;
+      registered=latest;
+      return status();
+    }
     if (r.op==='owner') return ownerBrief();
     if (r.op==='state') return status();
     if (r.op==='ask') return analyze(value(r.text,24000),all(),r.project);
@@ -330,6 +364,19 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       return JSON.parse(brief(org,p.source));
     }
     const id=transaction(()=>{
+      if (r.op==='seen') {
+        const data=snapshot();
+        check(data.version===r.version,'Work changed. Refresh Navigator before marking updates seen.');
+        state.seen=Object.fromEntries(data.rows.map(row=>[row.id,row.stamp]));
+        return;
+      }
+      if (r.op==='direction') {
+        check(all().some(p=>p.id===r.project),'Choose a connected project.');
+        const directions=state.directions ||= {};
+        if (r.goal==='') delete directions[r.project];
+        else directions[r.project]=value(r.goal,180);
+        return;
+      }
       if (r.op==='folder') {
         const dir=fs.realpathSync(value(r.dir,4096));
         check(fs.statSync(dir).isDirectory(),'Select an existing folder.');
@@ -374,7 +421,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         const group=randomUUID();
         const ids=rows.map((i,n)=>{
           const card=capture(i.text,i.project,i.source,{...i.extra,group,position:n+1});
-          if(launch) queue(card,{writer:r.writer,reviewer:r.reviewer,preview:JSON.stringify(i.packet)});
+          if(launch) queue(card,{writer:r.writer,reviewer:r.reviewer,autoFile:r.autoFile,preview:JSON.stringify(i.packet)});
           return card.id;
         });
         return ids[0];
@@ -416,6 +463,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         case 'handoff':
           c.status='waiting'; c.reason=''; c.destination=value(r.to,60); log(c,'Handed off to '+c.destination); break;
         case 'close':
+          if (!r.done) delete c.filed;
           c.status=r.done?'done':'open'; c.reason=''; log(c,r.done?'Completed':'Reopened'); break;
         case 'run': checkBudget([packet(c)]); queue(c,r); break;
         default: throw Error('Unknown command');
@@ -467,7 +515,13 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         j.status='completed';
         missions.advance(state,lanes,now());
         log(c,j.runner+' · '+verdict);
-        if (m.status==='accepted') { c.status='review'; c.reason=''; }
+        if (m.status==='accepted') {
+          c.status='review'; c.reason='';
+          if(canFile(c,m,j)){
+            c.status='done'; c.filed=true;
+            log(c,'Navigator filed the reviewed draft');
+          }
+        }
         else if (m.status==='blocked') block(c,m.reason);
         else c.status='queued';
       });
@@ -493,8 +547,31 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       if (!stopped) { notify(status()); setImmediate(pump); }
     }
   }
+  // Advice shares the single worker slot and start counter. Model text is
+  // display-only. It can never submit an assignment or enter a worker packet.
+  async function advise(r) {
+    check(!stopped&&!active&&!state.paused&&!state.cards.some(live),'Wait for an idle, unpaused queue.');
+    check(used()<state.limit,'Daily limit reached.');
+    check(['claude','codex'].includes(r.provider) && runners.some(a=>a.key===r.provider&&a.ready),'Choose a signed-in provider.');
+    const watch=snapshot(), packet=navigator.preview(watch,r.question,r.project);
+    check(r.version===packet.version,'The summary changed. Preview it again.');
+    const controller=new AbortController();
+    transaction(()=>state.attempts.push({day:day(),runner:r.provider,job:'navigator-'+randomUUID()}));
+    active={advisor:true,controller};
+    try {
+      notify(status());
+      const reply=await execute(r.provider,packet.prompt,scratch,controller.signal);
+      check(!stopped&&!controller.signal.aborted,'Navigator stopped.');
+      const text=value(reply,4096);
+      transaction(()=>{state.advice={text,provider:r.provider,question:r.question,at:now(),version:watch.version};});
+      return state.advice;
+    } finally {
+      active=null;
+      if(!stopped){notify(status());setImmediate(pump);}
+    }
+  }
   return {
-    command, status, close(){ stopped=true; active?.controller.abort(); },
+    command, status, advise, close(){ stopped=true; active?.controller.abort(); },
     commits:id=>commits(all().find(p=>p.id===id)),
     async probe(probe=workers.probe) { runners=await probe(scratch); return status(); }
   };
@@ -519,7 +596,7 @@ function start() {
       check(line.length<200000,'Request too large');
       const r=JSON.parse(line);
       seq=r.seq;
-      const result=r.op==='probe'?await app.probe():r.op==='commits'?await app.commits(r.project):app.command(r);
+      const result=r.op==='probe'?await app.probe():r.op==='advise'?await app.advise(r):r.op==='commits'?await app.commits(r.project):app.command(r);
       send({seq,result});
     } catch (e) { send({seq,error:e.message}); }
   });
