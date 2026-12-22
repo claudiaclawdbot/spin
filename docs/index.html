@@ -11,7 +11,7 @@
 <meta property="og:url" content="https://claudiaclawdbot.github.io/spin/">
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://claudiaclawdbot.github.io/spin/">
-<link rel="icon" type="image/svg+xml" href="assets/spin-cap.svg">
+<link rel="icon" type="image/svg+xml" href="assets/spin-cap.svg?v=2">
 <style>
 :root{--paper:#fcfcfa;--ink:#191a1e;--sub:#5d6066;--orange:#ff721c;--burnt:#b03c00;--line:#dfdfdb;--width:1136px;--gutter:clamp(20px,5vw,78px)}
 *{box-sizing:border-box}
@@ -51,10 +51,8 @@ h1 span{color:#df4a03}
 .actions{margin:32px 0 13px;gap:26px}
 .actions .link{font-size:16px}
 .note{font-size:13px;letter-spacing:-.01em;color:var(--sub)}
-.mark{position:relative;isolation:isolate;display:grid;place-items:center}
-.mark>img{width:95%;height:auto;transform:rotate(-3deg);transition:transform .55s cubic-bezier(.2,1.5,.48,1);filter:drop-shadow(0 16px 16px #6b34150c)}
-.mark:hover img{transform:translateY(-8px) rotate(3deg)}
-.mark:after{content:"";position:absolute;z-index:-1;width:73%;height:8%;bottom:1%;left:15%;border-radius:50%;background:radial-gradient(ellipse,#52200531,transparent 68%);filter:blur(8px)}
+.mark{display:grid;place-items:center}
+.mark>img{width:95%;height:auto}
 /* A private, static example. No account or conversation data is read. */
 .tour{border-radius:36px;padding:clamp(26px,4vw,55px) clamp(20px,5.2vw,76px) clamp(30px,4.3vw,56px);background:radial-gradient(ellipse at 0 100%,#ff8039 0%,transparent 58%),radial-gradient(ellipse at 92% 0,#fff0d1 0%,transparent 60%),linear-gradient(129deg,#ffc190,#ff9b56 52%,#ff6a18);overflow:hidden}
 .tourhead{margin-bottom:30px}
@@ -177,7 +175,7 @@ footer .links{gap:20px;flex-wrap:wrap}
 </head>
 <body>
 <header class="wrap row site-nav" id="home">
-  <a class="brand" href="#home"><img src="assets/spin-cap.svg" alt="" width="46" height="46"><span><b>SPIN</b> Daily</span></a>
+  <a class="brand" href="#home"><img src="assets/spin-cap.svg?v=2" alt="" width="46" height="46"><span><b>SPIN</b> Daily</span></a>
   <nav aria-label="Main">
     <a class="optional" href="#tour">How it works</a>
     <a href="#get">Get SPIN</a>
@@ -197,7 +195,7 @@ footer .links{gap:20px;flex-wrap:wrap}
       </div>
       <p class="note">macOS 14.0 or later · Node.js 22+ · Open source</p>
     </div>
-    <div class="mark"><img src="assets/spin-cap.svg" alt="An orange SPIN cap with a graphite propeller" width="512" height="512" fetchpriority="high"></div>
+    <div class="mark"><img src="assets/spin-cap.svg?v=2" alt="Red, yellow and blue propeller cap with a green brim" width="512" height="512" fetchpriority="high"></div>
   </section>
   <section class="wrap tour" id="tour" aria-labelledby="tour-title">
     <div class="row tourhead">
@@ -213,7 +211,7 @@ footer .links{gap:20px;flex-wrap:wrap}
         <div class="titlebar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span>SPIN Daily</div>
         <div class="surface">
           <div class="rail" aria-hidden="true">
-            <div class="brand"><img src="assets/spin-cap.svg" alt=""><span><b>SPIN</b> Daily</span></div>
+            <div class="brand"><img src="assets/spin-cap.svg?v=2" alt=""><span><b>SPIN</b> Daily</span></div>
             <p class="here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>Today</p>
             <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 6 4h12l3 9v7H3zM3 13h5l2 3h4l2-3h5"/></svg>All work</p>
             <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3 2 20h20L12 3Zm0 6v4m0 3v.5"/></svg>Needs you</p>
@@ -323,7 +321,7 @@ open 'dist/SPIN Daily.app'</code></pre>
   </section>
 </main>
 <footer class="wrap row">
-  <a href="#home" class="brand"><img src="assets/spin-cap.svg" alt=""><span><b>SPIN</b> Daily</span></a>
+  <a href="#home" class="brand"><img src="assets/spin-cap.svg?v=2" alt=""><span><b>SPIN</b> Daily</span></a>
   <div class="links">
     <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/CHANGELOG.md">What’s new</a>
     <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/BETA.md">Documentation</a>
