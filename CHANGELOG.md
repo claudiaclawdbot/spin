@@ -8,6 +8,9 @@ The [Mac download](https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-b
 
 ### SPIN Daily 5.0 Beta 1
 
+- **Build 50006** adds **Check usage** for signed-in Claude Code and Codex accounts. A slow account check offers **Recheck**. A provider limit holds only tasks using that provider and shows the reset time when available.
+- Reuse a verified writer draft after a reviewer limit. Check the preview again, then resume one task or the remaining plan. Changed briefs require a new draft.
+- Defer project folder access until needed, isolate Claude text sessions from user hooks, and keep workspace shortcuts readable on narrow windows. The Grok check now explains how to recover after a Mac permission change.
 - **Build 50005** adds **Ask Navigator** and local answers about blockers, activity, next steps and pinned decisions. Reconnect a project in place if Git history needs folder access.
 - Split named requests into up to six editable tasks. Preview each brief, save a plan, choose a writer and reviewer, then check results in one report. Follow up within the original project or save Markdown.
 - Recheck ChatGPT and Claude.ai sign-ins before each CLI step. Reject outdated previews and insufficient starting budgets before dispatching a plan.
