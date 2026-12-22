@@ -57,6 +57,22 @@ function start(q,registry,[id,objective],flags,now) {
   return summary(m);
 }
 
+// Requeue a blocked reviewer without altering any prior submission or
+// manufacturing a second writer receipt. A retry stays in the same round.
+function retryReview(q,registry,id,now) {
+  const m=q.missions.find(item=>item.id===id);
+  check(m && m.status==='blocked' && field(m.draft,4096),'No blocked draft to review');
+  validate(m.team,registry);
+  const prior=q.jobs.find(j=>j.id===m.current);
+  check(prior?.mission_id===id && prior.status==='blocked' && prior.role==='qa' &&
+    prior.round===m.round && !prior.submission && prior.draft_hash===digest(m.draft),
+    'Review evidence changed');
+  check(!q.missions.some(x=>x.team.id===m.team.id && ['delivery','qa'].includes(x.status)),
+    'one active mission per business');
+  delete m.reason;
+  enqueue(q,m,'qa',now);
+}
+
 function submit(q,env,verdict,text) {
   const job=q.jobs.find(j=>j.id===env.OMP_JOB_ID && j.mission_id);
   const m=job && q.missions?.find(x=>x.id===job.mission_id);
@@ -124,4 +140,4 @@ function report(q,id) {
     job:j.id,project:j.project_id,round:j.round,status:j.status,verdict:j.submission?.verdict,
     hash:j.submission?.hash,findings:j.role==='qa'?j.submission?.text:undefined}))};
 }
-module.exports={business,start,submit,advance,summary,report};
+module.exports={business,start,submit,advance,summary,report,retryReview};
