@@ -44,7 +44,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>dev.spin.daily</string>
 <key>CFBundleExecutable</key><string>Daily</string>
 <key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>50004</string>
+<key>CFBundleVersion</key><string>50005</string>
 <key>CFBundleIconFile</key><string>SPIN</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
