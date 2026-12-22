@@ -23,7 +23,7 @@ cat > "$contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>dev.spin.daily</string>
 <key>CFBundleExecutable</key><string>Daily</string>
 <key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>50002</string>
+<key>CFBundleVersion</key><string>50003</string>
 <key>CFBundleIconFile</key><string>SPIN</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -46,8 +46,22 @@ func chunk(_ type:String, _ bytes:Data) -> Data {
     data.append(bytes)
     return data
 }
+// macOS decodes the small 1x slots as planar ARGB. Use literal runs of 128
+// bytes per channel. Larger and Retina slots accept PNG directly.
+func smallIcon(_ rep: NSBitmapImageRep) -> Data {
+    var result = Data("ARGB".utf8)
+    let pixels = rep.bitmapData!
+    for channel in [3, 0, 1, 2] {
+        for i in 0..<(rep.pixelsWide * rep.pixelsHigh) {
+            if i % 128 == 0 { result.append(127) }
+            let offset = i / rep.pixelsWide * rep.bytesPerRow + i % rep.pixelsWide * 4
+            result.append(pixels[offset + channel])
+        }
+    }
+    return result
+}
 var icons = Data()
-for (type, size) in [("icp4",16),("icp5",32),("icp6",64),("ic07",128),("ic08",256),
+for (type, size) in [("ic04",16),("ic05",32),("ic07",128),("ic08",256),
                      ("ic09",512),("ic10",1024),("ic11",32),("ic12",64),("ic13",256),("ic14",512)] {
     let rep = NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:size,pixelsHigh:size,bitsPerSample:8,
         samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:0,bitsPerPixel:0)!
@@ -59,7 +73,8 @@ for (type, size) in [("icp4",16),("icp5",32),("icp6",64),("ic07",128),("ic08",25
                  xRadius:n*0.192,yRadius:n*0.192).fill()
     cap.draw(in:NSRect(x:n*0.132,y:n*0.125,width:n*0.736,height:n*0.736))
     NSGraphicsContext.restoreGraphicsState()
-    icons.append(chunk(type,rep.representation(using:.png,properties:[:])!))
+    let data = type == "ic04" || type == "ic05" ? smallIcon(rep) : rep.representation(using:.png,properties:[:])!
+    icons.append(chunk(type, data))
 }
 let destination = URL(fileURLWithPath:args[2])
 try chunk("icns",icons).write(to:destination)
