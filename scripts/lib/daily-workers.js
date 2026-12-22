@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { spawn, execFile } = require('node:child_process');
+const { spawn, spawnSync, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const run = promisify(execFile);
 const home = os.homedir();
@@ -36,9 +36,39 @@ function environment() {
   for (const key of ['HOME','USER','LANG','TMPDIR','LOGNAME']) if (process.env[key]) env[key]=process.env[key];
   return env;
 }
+// Called only by the signed bundle's fixed Terminal launchers. No project,
+// clipboard, prompt, account identifier or browser URL crosses this boundary.
+function setupPlan(key, files=binaries()) {
+  const args = {
+    codex:['login'],
+    claude:['auth','login','--claudeai'],
+    omp:options.omp.slice(1)
+  };
+  if (!Object.hasOwn(args,key) || !files[key]) throw Error('Agent unavailable. Recheck the installation in SPIN Daily.');
+  return {file:files[key], args:args[key]};
+}
+function setupInTerminal(key) {
+  const {file,args}=setupPlan(key);
+  const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'spin-connect-'));
+  try {
+    console.log(key==='omp' ? 'In OMP, enter /login to connect a provider and /model to select a model.' :
+      'Complete sign-in with the provider. Return to SPIN Daily to check the connection.');
+    const env=environment();
+    if (process.env.TERM) env.TERM=process.env.TERM;
+    const child=spawnSync(file,args,{cwd,stdio:'inherit',env});
+    if (child.status!==0) throw Error('Setup did not finish. Return to SPIN Daily to recheck or try again.');
+    console.log('Return to SPIN Daily to check your connection.');
+  } finally {
+    try { fs.rmdirSync(cwd); } catch { /* A CLI may leave its own files. */ }
+  }
+}
+if (require.main===module) {
+  try { setupInTerminal(process.argv[2]); }
+  catch (e) { console.error(e.message); process.exitCode=1; }
+}
 async function probe(cwd) {
   const entries = await Promise.all(Object.entries(binaries()).map(async ([key,file])=>{
-    const result = {key, ready:false, detail:'Not installed'};
+    const result = {key, installed:!!file, ready:false, detail:'Not installed'};
     if (!file) return result;
     const read = async args => {
       const {stdout,stderr}=await run(file,args,{cwd,timeout:8000,maxBuffer:1024*1024,env:environment()});
@@ -50,7 +80,7 @@ async function probe(cwd) {
       if (key==='omp') {
         const help=await read(['--help']);
         if (options.omp.some(arg=>!help.includes(arg))) throw Error();
-        result.detail='Check model settings before use';
+        result.detail='CLI available · verify provider and model';
       } else if (key==='codex') {
         const status=await read(['login','status']).catch(()=> '');
         if (!/^logged in using chatgpt/im.test(status)) return {...result,detail:'ChatGPT sign-in needed'};
@@ -122,4 +152,4 @@ function execute(provider, input, cwd, signal) {
     else child.stdin.end(input);
   });
 }
-module.exports={probe,prompt,answer,execute};
+module.exports={probe,prompt,answer,execute,setupPlan};
