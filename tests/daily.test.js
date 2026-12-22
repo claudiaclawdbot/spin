@@ -135,3 +135,43 @@ test('an unavailable provider does not consume a start or switch accounts',async
   assert.equal(result.used,1);
   assert.equal(result.cards[0].status,'blocked');
 });
+
+test('route preview is local, matches capture and asks about ambiguous projects',async t=>{
+  const {call,capture}=await fixture(t);
+  assert.equal(call('suggest',{text:'Studio home page'}),'spin-studio');
+  assert.equal(call('suggest',{text:'Alpha and Studio'}),'');
+  assert.equal(call('suggest',{text:'Unassigned'}),'');
+  assert.throws(()=>call('suggest',{text:'X'.repeat(24001)}),/24000/);
+  assert.equal(call('state').cards.length,0);
+  capture('Studio home page');
+  assert.equal(call('state').cards[0].project,call('suggest',{text:'Studio home page'}));
+  assert.equal(call('state').used,0);
+});
+
+test('connection setup uses fixed argument lists with no API key or prompt input',()=>{
+  const {setupPlan}=require('../scripts/lib/daily-workers');
+  const files={codex:'/app with spaces/codex',claude:'/test/claude',omp:'/test/omp'};
+  assert.deepEqual(setupPlan('codex',files),{file:files.codex,args:['login']});
+  assert.deepEqual(setupPlan('claude',files),{file:files.claude,args:['auth','login','--claudeai']});
+  const omp=setupPlan('omp',files);
+  assert.equal(omp.file,files.omp);
+  assert.ok(omp.args.includes('--no-extensions') && omp.args.includes('--no-tools'));
+  assert.ok(!omp.args.includes('-p'));
+  for(const key of ['unknown','__proto__','constructor','../omp','codex --with-api-key','claude; echo','']) {
+    assert.throws(()=>setupPlan(key,files),/unavailable/);
+  }
+  assert.throws(()=>setupPlan('claude',{}),/unavailable/);
+});
+
+test('status refresh leaves the queue and selected projects untouched',async t=>{
+  const {app,call,capture}=await fixture(t);
+  const id=capture('Studio handoff');
+  call('handoff',{id,to:'ChatGPT'});
+  const before=app.status();
+  const after=await app.probe(async()=>[{key:'claude',installed:true,ready:false}]);
+  assert.deepEqual(after.cards,before.cards);
+  assert.deepEqual(after.projects,before.projects);
+  assert.equal(after.used,0);
+  assert.throws(()=>call('connect',{id,key:'claude'}),/Unknown command/);
+  assert.equal(call('state').cards[0].status,'waiting');
+});
