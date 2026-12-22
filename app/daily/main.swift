@@ -16,6 +16,7 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     var loaded = false
     var projects: [String:String] = [:]
     let services = ["ChatGPT":"https://chatgpt.com/", "Claude":"https://claude.ai/", "Grok":"https://grok.com/",
+                    "usage-codex":"https://chatgpt.com/settings/usage","usage-claude":"https://claude.ai/settings/usage",
                     "install-codex":"https://developers.openai.com/codex/cli/",
                     "install-claude":"https://code.claude.com/docs/en/quickstart",
                     "install-omp":"https://github.com/can1357/oh-my-pi",
@@ -220,7 +221,12 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             let done: (NSRunningApplication?,Error?)->Void = { _,error in reply(error == nil,error:error?.localizedDescription) }
             if op == "spin" || msg["project"] == nil { NSWorkspace.shared.openApplication(at:url,configuration:.init(),completionHandler:done) }
             else if let id=msg["project"] as? String, let dir=projects[id] {
-                NSWorkspace.shared.open([URL(fileURLWithPath:dir,isDirectory:true)],withApplicationAt:url,configuration:.init(),completionHandler:done)
+                let folder=URL(fileURLWithPath:dir,isDirectory:true)
+                guard folder.resolvingSymlinksInPath().path==dir,
+                      (try? folder.resourceValues(forKeys:[.isDirectoryKey]))?.isDirectory == true else {
+                    return reply(false,error:"Reconnect the original project folder before opening it.")
+                }
+                NSWorkspace.shared.open([folder],withApplicationAt:url,configuration:.init(),completionHandler:done)
             } else { reply(false,error:"Select a connected folder first.") }
         default: send(msg)
         }
