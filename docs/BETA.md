@@ -16,6 +16,19 @@ open 'dist/SPIN Daily.app'
 
 The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in [beta validation](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml) also builds the app. This is an ad-hoc signed development build. It has no Apple notarization or automatic updates. To keep it, copy SPIN Daily.app into your personal Applications folder. Leave SPIN.app in place.
 
+### Run a bounded development queue
+
+Daily is manual by default. A private portfolio plan opts the Mac into automatic assignments. Only install a plan you trust. An enabled plan authorizes sending the named tracked file and task to the signed-in Codex writer and Claude reviewer. It can consume subscription quota and create local branches. There is no remote push, deployment, shell command or project test run in this workflow.
+
+The local coordinator reads `portfolio.json` beside `daily.json` on account refresh and about once a minute while Daily is open. Use an owner-only regular file with mode 0600. Keep the legacy driver paused and resolve existing work first. Avoid adding customer data, credentials or private account details. The plan has these fields.
+
+- Set `schema` to 1 and `enabled` to true. Set `executiveReview` to true to send project names, goals, tasks, holds, commit references and receipt counts to Codex for one decision brief per changed set of terminal results.
+- Supply an ordered `projects` array with a unique registered `id`, exact absolute `dir`, display `name` and `goal` for every managed project. Use a `hold` string to exclude a project and show the reason. Unlisted registered projects are also excluded when a plan is present.
+- An assignment needs a `task` identifier, `text` objective, `base` commit, relative `file` and repository-local `author` and `email` matching the registered GitHub no-reply identity. Only one assignment per project is active in a plan. Use a fresh task identifier and base for the next cycle.
+- Omit `insert` for a general replacement. Inspect the reviewed proposal and choose **Create local branch** to proceed. For a narrow additive edit, set `insert` to the exact new fragment. After independent review, Daily checks that only this fragment and adjacent whitespace changed before automatically creating a local branch.
+
+Open **Navigator** to pause new assignments, inspect results or view the **Owner brief**. Pause leaves the current assignment running. Use **Stop** on the card to interrupt it. A malformed review can be retried once from verified writer evidence. Check the resulting diff and run project-specific tests before release. The last report is saved to `portfolio-report.json`. Closing Daily stops monitoring. Interrupted work requires review on reopen.
+
 ### Manage by exception
 
 1. Open **Navigator** in the sidebar or press **⌘ J** with an empty composer and Auto project selected. **Set goal** gives a project up to 180 characters of direction. That goal appears in its new worker briefs and in the advisor preview when the project is included.

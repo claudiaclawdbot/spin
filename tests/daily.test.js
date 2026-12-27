@@ -979,3 +979,88 @@ test('saved teams use zero starts, refresh evidence after restart and survive a 
   const start=cmd('commitPlan',{...preview(cmd,cmd('savedTeam',{id:latest})),action:'start',reviewer:'claude'});
   assert.equal(start.reserved,6);assert.equal(start.used,0);assert.equal(start.savedTeams.length,0);
 });
+
+async function managedProject(t,execute) {
+  const f=await fileProject(t,execute);
+  const {git,dir,home,org}=f;
+  git('config','--local','user.name','example');
+  git('config','--local','user.email','1+example@users.noreply.github.com');
+  fs.mkdirSync(path.join(org,'ceo/runs'),{recursive:true});
+  fs.writeFileSync(path.join(org,'ceo/runs/STOP'),'');
+  const entry={id:'alpha',name:'Alpha',goal:'Clarity',dir,base:git('rev-parse','HEAD'),task:'shade',
+    file:'title.txt',text:'Add the word clear before sky',insert:'clear',author:'example',email:'1+example@users.noreply.github.com'};
+  const save=changes=>fs.writeFileSync(path.join(home,'portfolio.json'),
+    JSON.stringify({enabled:true,schema:1,projects:[{...entry,...changes}]}),{mode:0o600});
+  save({});
+  return {...f,save};
+}
+test('portfolio runs once, preserves writer on malformed QA and reports a verified branch',async t=>{
+  const calls=[];
+  const {app,call,git,home}=await managedProject(t,async provider=>{
+    calls.push(provider);
+    if(provider==='codex')return JSON.stringify({before:'Blue sky',after:'Blue clear sky'});
+    return calls.length===2?'unknown':'PASS\nOnly the requested word was inserted.';
+  });
+  app.portfolioTick();
+  for(let i=0;i<18;i++)await tick();
+  app.portfolioTick();
+  const row=call('owner').portfolio.rows[0];
+  assert.equal(row.status,'Branch ready',JSON.stringify(row));
+  assert.equal(row.receipts.length,2);
+  assert.equal(git('show',row.commit+':title.txt'),'Today\nBlue clear sky');
+  assert.equal(git('show','HEAD:title.txt'),'Today\nBlue sky');
+  assert.deepEqual(calls,['codex','claude','claude']);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(home,'portfolio-report.json'))).portfolio.rows[0].commit,row.commit);
+});
+test('portfolio blocks held, paused and stale targets and refuses collateral edits despite QA pass',async t=>{
+  const {app,call,save,git}=await managedProject(t,async provider=>provider==='codex'?
+    JSON.stringify({before:'Today\nBlue sky',after:'Tomorrow\nBlue clear sky'}):'PASS\nLooks good.');
+  save({hold:'Hold'});app.portfolioTick();
+  assert.equal(call('owner').portfolio.rows[0].status,'Held');
+  save({base:'a'.repeat(40)});app.portfolioTick();
+  call('portfolioPause',{pause:true});save({});app.portfolioTick();
+  assert.equal(app.status().used,0);
+  call('portfolioPause',{pause:false});
+  for(let i=0;i<10;i++)await tick();
+  assert.equal(app.status().cards[0].status,'review');
+  assert.match(app.status().cards[0].reason,/single insertion/);
+  assert.equal(git('branch','--list','spin/*'),'');
+});
+test('executive review summarizes once per outcome and excludes project sources',async t=>{
+  const requests=[];
+  const {app,home}=await managedProject(t,async(provider,input)=>{
+    requests.push(input);
+    if(input.startsWith('You are the portfolio CEO'))return 'Check the local branch.';
+    return provider==='codex'?JSON.stringify({before:'Blue sky',after:'Blue clear sky'}):'PASS\nCorrect insertion.';
+  });
+  const file=path.join(home,'portfolio.json');
+  fs.writeFileSync(file,JSON.stringify({...JSON.parse(fs.readFileSync(file)),executiveReview:true}));
+  app.portfolioTick();
+  for(let i=0;i<15;i++)await tick();
+  app.portfolioTick();
+  assert.equal(requests.length,3);
+  assert.doesNotMatch(requests[2],/Blue sky|Blue clear sky|noreply|Owner staged/);
+  assert.equal(app.status().portfolio.summary,'Check the local branch.');
+});
+test('an open-ended portfolio change needs a separate decision after review',async t=>{
+  const {app,call,save,git}=await managedProject(t,async provider=>provider==='codex'?replacement:'PASS\nThe color changed.');
+  save({insert:undefined,text:'Make the sky green'});
+  app.portfolioTick();
+  for(let i=0;i<12;i++)await tick();
+  const c=app.status().cards[0];
+  assert.equal(c.status,'review');
+  assert.equal(git('branch','--list','spin/*'),'');
+  call('deliverChange',{id:c.id,mission:c.mission});
+  assert.ok(app.status().cards[0].delivery);
+});
+test('linked worktrees require reciprocal Git metadata',async t=>{
+  const {dir,git}=await fileProject(t,async()=>{});
+  const changes=require('../scripts/lib/daily-changes');
+  const linked=path.join(path.dirname(dir),'linked');
+  git('-c','core.hooksPath=/dev/null','worktree','add','--detach',linked,'HEAD');
+  assert.equal(changes.snapshot({dir:linked},'title.txt').text,'Today\nBlue sky\n');
+  const other=path.join(path.dirname(dir),'other');
+  fs.mkdirSync(other);
+  fs.copyFileSync(path.join(linked,'.git'),path.join(other,'.git'));
+  assert.throws(()=>changes.snapshot({dir:other},'title.txt'),/registered Git worktree/);
+});

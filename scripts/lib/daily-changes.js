@@ -16,7 +16,20 @@ function repository(project) {
   const dir=project?.dir;
   check(git&&dir&&path.isAbsolute(dir)&&fs.realpathSync(dir)===dir&&dir!==path.parse(dir).root,'Choose a connected local Git project.');
   const dot=path.join(dir,'.git');
-  check(fs.existsSync(dot)&&fs.lstatSync(dot).isDirectory(),'Choose the root of a standard Git checkout.');
+  const stat=fs.existsSync(dot)&&fs.lstatSync(dot);
+  if(stat&&stat.isFile()&&stat.size<4096){
+    // Accept a linked worktree only when Git's private directory points back
+    // to this exact checkout. Arbitrary gitdir pointers remain excluded.
+    const marker=fs.readFileSync(dot,'utf8').trim().match(/^gitdir: (\/.+\/\.git\/worktrees\/[^/]+)$/);
+    const admin=marker?.[1];
+    const read=name=>{
+      const file=path.join(admin,name),s=fs.lstatSync(file);
+      check(s.isFile()&&s.size<4096,'Invalid worktree metadata.');
+      return fs.readFileSync(file,'utf8').trim();
+    };
+    check(admin&&fs.realpathSync(admin)===admin&&read('gitdir')===dot&&read('commondir')==='../..',
+      'Choose a registered Git worktree.');
+  }else check(stat&&stat.isDirectory(),'Choose the root of a standard Git checkout.');
   return (args,input,extra={})=>{
     const result=spawnSync(git,['--no-pager','--no-replace-objects','--literal-pathspecs',
       '-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','core.splitIndex=false',
@@ -80,7 +93,7 @@ function edit(source,draft){
 }
 // Use a private Git index and create-only ref transaction. This never checks
 // out a branch, runs project tooling, stages user changes or talks to a remote.
-function publishLocal(project,source,draft,id,when) {
+function publishLocal(project,source,draft,id,when,identity) {
   check(/^[0-9a-f-]{36}$/.test(id)&&Number.isFinite(Date.parse(when)),'Missing approval evidence.');
   verify(project,source);
   const {result}=edit(source,draft);
@@ -90,6 +103,12 @@ function publishLocal(project,source,draft,id,when) {
     const gitRun=repository(project);
     const env={GIT_INDEX_FILE:path.join(scratch,'index'),GIT_AUTHOR_NAME:'SPIN Daily',GIT_COMMITTER_NAME:'SPIN Daily',
       GIT_AUTHOR_EMAIL:'spin@localhost.invalid',GIT_COMMITTER_EMAIL:'spin@localhost.invalid',GIT_AUTHOR_DATE:when,GIT_COMMITTER_DATE:when};
+    if(identity){
+      check(identity.author&&identity.email&&gitRun(['config','--local','--get','user.name'])===identity.author&&
+        gitRun(['config','--local','--get','user.email'])===identity.email,'Check the registered Git identity.');
+      env.GIT_AUTHOR_NAME=env.GIT_COMMITTER_NAME=identity.author;
+      env.GIT_AUTHOR_EMAIL=env.GIT_COMMITTER_EMAIL=identity.email;
+    }
     const run=(args,input)=>gitRun(args,input,env);
     const blob=run(['hash-object','-w','--no-filters','--stdin'],result);
     run(['read-tree',base]);

@@ -191,6 +191,10 @@ function draw(next) {
   const updates=board.navigator.changed;
   $('bottom').innerHTML=button('navigator',icon('spark')+'<span class="grow">Navigator</span><small>'+(board.navigator.thinking?'Busy':updates||'')+'</small>')+button('settings',icon('agents')+'Agents & limits')+button('spin',icon('open')+'Open SPIN floors');
   drawList(); drawSide(); drawDock(); hint();
+  if(board.portfolio&&$('modal').open&&$('watchVersion')){
+    const panel=$('modal').querySelector('section[data-portfolio]');
+    if(panel)panel.outerHTML=portfolioPanel(board.portfolio);
+  }
   if($('modal').open && $('watchVersion') && $('watchVersion').dataset.version!==board.navigator.version)
     $('watchVersion').hidden=false;
 }
@@ -227,7 +231,10 @@ function drawList(){
   const first=today&&rows.find(c=>!c.pin||c.status!=='open'||c.star);
   const portfolio=today&&!rows.length&&board.projects.length;
   const rest=first?rows.filter(c=>c.id!==first.id):rows;
-  $('navigator').innerHTML=today?nextAction(first):!q&&p?`<div class="row wrap between">
+  const summary=board.portfolio?.summary;
+  $('navigator').innerHTML=today&&summary?`<div class="stack focus">
+    <div class="row between"><b>Owner brief</b>${button('navigator','View evidence','accent small')}</div>
+    <p class="copy">${esc(summary)}</p></div>`:today?nextAction(first):!q&&p?`<div class="row wrap between">
     ${button('project',icon('note')+' Project memory'+(p.attention?' · '+p.attention+' floor alerts':''),'quiet')+button('editor','Open in Cursor '+icon('open'),'quiet',p.id)}</div>`:'';
   if(first?.group && linked(first.group).length>1){
     const linkedCards=linked(first.group);
@@ -597,6 +604,25 @@ function exportText(text){
 }
 
 let watch, adviceRequest, department, transfer;
+function portfolioPanel(plan){
+  if(!plan)return '';
+  const done=plan.rows.filter(r=>r.commit).length;
+  const inFlight=plan.rows.some(r=>['queued','running'].includes(r.status));
+  const label=plan.paused?'Paused':inFlight?'Working':plan.rows.some(r=>r.status==='Planned')?'Monitoring':'Review results';
+  return `<section data-portfolio class="box stack">
+    <div class="row between wrap"><b>Development queue · ${label}</b>
+      ${plan.enabled?button('togglePortfolio',plan.paused?'Resume assignments':'Pause new assignments','quiet small'):''}</div>
+    <small>${done} local branches ready · Codex writes · Claude reviews · No automatic releases</small>
+    ${plan.summary?'<p class="copy">'+esc(plan.summary)+'</p>':''}
+    ${plan.message?'<p class="warn">'+esc(plan.message)+'</p>':''}
+    ${plan.rows.map(r=>`<div class="overviewRow stack">
+      <div class="row between"><b>${esc(r.name)}</b><small>${esc(r.status)}</small></div>
+      <p>${esc(r.task||r.goal)}</p>
+      ${r.detail?'<small class="copy">'+esc(r.detail)+'</small>':''}
+      ${r.card?'<div class="row between"><small>'+esc(r.commit?.slice(0,10)||r.file)+' · '+r.receipts.length+' receipts</small>'+button('jump','Inspect','quiet small',r.card)+'</div>':''}
+    </div>`).join('')}
+  </section>`;
+}
 async function showNavigator(){
   const fresh=await call('monitor');
   if(fresh) draw(fresh);
@@ -625,6 +651,7 @@ async function showNavigator(){
     <small>Local overview · No model starts. ${board.projects.some(p=>p.floorPaused)?'SPIN floors are paused. Daily reviews are available separately.':'Choose a project to inspect the evidence.'}</small></div>
     <div class="row wrap">${button('priorities','Plan next steps','primary grow')}${thinking?button('stopAdvice','Stop recommendation','danger'):button('question','Ask for advice…','quiet')}
       ${button('owner','Owner brief','quiet')}${button('navigator','Refresh','quiet')}</div>
+    ${portfolioPanel(board.portfolio)}
     <p id="watchVersion" data-version="${version}" class="box warn" hidden>Work changed. Refresh to see the latest updates.</p>
     ${advice?`<details class="assignment" ${advice.version===version?'open':''}><summary>Last recommendation · ${esc(names[advice.provider])} · ${short(advice.at)}${advice.version!==version?' · Earlier snapshot':''}</summary>
       <p class="copy">${esc(advice.question)}</p><div class="copy box">${esc(advice.text)}</div></details>`:''}
@@ -741,6 +768,9 @@ async function action(op,key) {
   };
   const copy=async text=>{ if(!await call('copy',{text})) throw Error('Clipboard unavailable.'); toast('Copied to clipboard'); };
   switch(op) {
+    case 'togglePortfolio':
+      draw(await call('portfolioPause',{pause:!board.portfolio.paused}));
+      return showNavigator();
     case 'navigator':return showNavigator();
     case 'saveLeadNote':
       return modal('Remember lead result',`<p>Use this excerpt in new briefs for ${esc(project(c.project).name)}. This replaces the previous lead note. You can remove it in Brief &amp; delegate.</p>
@@ -959,6 +989,8 @@ async function action(op,key) {
       prepared=[
         'SPIN · '+x.date,
         x.needReview+' need review · '+x.inbox+' unassigned · '+x.starts+'/'+x.limit+' starts'+(x.paused?' · paused':''),
+        ...(x.portfolio?[x.portfolio.summary||'Portfolio','Development queue'+(x.portfolio.paused?' · paused':''),...x.portfolio.rows.map(r=>
+          [r.name,r.status,r.detail,r.commit,r.task||r.goal].filter(Boolean).join(' · '))]:[]),
         'Decisions ('+x.decisions.length+' of '+x.needReview+')',
         ...x.decisions.map(d=>d.project+' · '+d.status+' · '+d.task+(d.reason?' · '+d.reason:'')),
         'Projects ('+x.projects.length+' of '+x.totalProjects+')',
@@ -1163,7 +1195,7 @@ $('glass').innerHTML=icon('search');$('import').innerHTML=icon('clip');
   draw(await call('state'));
   if (!$('nav').children.length || !$('heading').textContent.includes('Today') || !$('queue').children.length || !$('agents').children.length || !$('detail').hidden) throw Error('Navigator failed to initialize.');
   await call('smoke');
-  // The installed floor registry is local. Never start a model from a timer.
+  // Inventory refresh is read-only. The coordinator owns any opted-in plan.
   setInterval(async()=>{
     try {const changed=await call('monitor');if(changed)draw(changed);}
     catch {toast('Could not refresh the local project overview.');}
