@@ -126,3 +126,54 @@ test('resume rejects changed source and missing writer receipt even after quota 
   assert.equal(calls.length,2);
   assert.equal(app.status().cards[0].status,'blocked');
 });
+test('continuous review honors provider cooldowns across restart and reuses one verified writer',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,0,1)});
+  const calls=[];
+  const {app,open}=await setup(t,async(provider,input)=>{
+    calls.push({provider,input});
+    if(provider==='codex')return draft;
+    if(calls.length<4)throw runnerError(provider,'rate_limit_exceeded. Retry-After: 60',1);
+    return pass;
+  },{continuous:true,grokIncludedOnlyConfirmed:false});
+  app.portfolioTick();await turns();
+  assert.equal(calls.length,2);
+  app.close();
+  const restored=await open();
+  t.mock.timers.tick(59000);
+  restored.portfolioTick();await turns();
+  assert.equal(calls.length,2);
+  t.mock.timers.tick(1000);
+  restored.portfolioTick();await turns();
+  assert.equal(calls.length,3);
+  assert.equal(Date.parse(restored.status().holds.claude.retryAt)-Date.now(),120000);
+  t.mock.timers.tick(120000);
+  restored.portfolioTick();await turns();
+  assert.deepEqual(calls.map(x=>x.provider),['codex','claude','claude','claude']);
+  assert.equal(calls[1].input,calls[3].input);
+  assert.equal(restored.status().cards[0].phase,'accepted');
+});
+test('continuous restart resumes an interrupted reviewer but never repeats a completed draft',async t=>{
+  const calls=[];
+  const {app,open}=await setup(t,async(provider,input)=>{
+    calls.push({provider,input});
+    if(provider==='codex')return draft;
+    if(calls.length===2)return new Promise(()=>{});
+    return pass;
+  },{continuous:true,grokIncludedOnlyConfirmed:false});
+  app.portfolioTick();await turns();
+  assert.equal(app.status().cards[0].status,'running');
+  app.close();
+  const restored=await open();
+  restored.portfolioTick();await turns();
+  assert.deepEqual(calls.map(x=>x.provider),['codex','claude','claude']);
+  assert.equal(calls[1].input,calls[2].input);
+  assert.equal(restored.status().cards[0].phase,'accepted');
+});
+test('explicit provider delays take precedence and billing remains a manual hold',t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,0,1)});
+  const delay=text=>Date.parse(runnerError('codex',text,1).retryAt)-Date.now();
+  assert.equal(delay('rate_limit_exceeded. Retry-After: 137'),137000);
+  assert.equal(delay('usage_limit. Please try again in 2h 5m 3s.'),7503000);
+  assert.equal(delay('429 reset_at: 2026-01-01T02:00:00Z'),7200000);
+  assert.equal(runnerError('claude','429 insufficient_quota',1).retryAt,undefined);
+});

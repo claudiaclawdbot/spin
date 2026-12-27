@@ -89,10 +89,11 @@ function drawDock(){
     return button(signed(a)||a.linked||board.holds[a.key]||a.key==='omp'&&!board.routing.allowOMP?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
   }).join('')||button('settings','Checking agents…');
   const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
-  $('queue').innerHTML=button('settings',`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
+  $('queue').innerHTML=button('settings',board.limit===null?board.used+' starts today · No daily cap':`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
     button('pause',board.paused?'Resume queue':'Pause queue',board.paused?'warn':'quiet');
   if ($('connections')) $('connections').innerHTML=connectionRows();
 }
+function remaining(){return board.limit===null?Infinity:Math.max(0,board.limit-board.used-board.reserved);}
 function optionsPanel(){
   modal('Agents & limits',`<div id="connections">${connectionRows()}</div>
     <div class="row between wrap"><small>${board.routing.allowOMP?'Manual OMP enabled':'Signed-in accounts only'} · ${board.routing.handoff?'Suggest backup':'Stop on limits'}</small>${button('routing','Task routing…','primary small')}</div>
@@ -102,9 +103,10 @@ function optionsPanel(){
     <div class="row wrap">${['ChatGPT','Claude','Cursor','Grok'].map(key=>button('launch',(key==='Cursor'?'Grok Build / Cursor':key==='Grok'?'Grok web':key)+icon('open'),'quiet grow',key)).join('')}</div>
     <p>These shortcuts open the app or website without sending a brief. Signing in to a website does not connect its CLI.</p>
     ${button('desktopCheck','Check Grok Build computer use…','quiet')}
+    ${board.limit===null?`<p>${board.used} starts today. The company plan has no daily cap. Provider limits still apply. Pause the queue to stop new work.</p>`:`
     <label class="section">Maximum agent starts per local day<input id="limit" type="number" min="0" max="40" step="1" required value="${board.limit}"></label>
     <p>${board.used} used today. Each attempt counts, even on failure. This limit cannot cap tokens or provider charges. Zero keeps handoffs manual.</p>
-    ${button('setLimit','Save limit','primary')}`);
+    ${button('setLimit','Save limit','primary')}`}`);
 }
 function setupText(key){
   if(key==='grok')return 'Use the same account as Grok Build when cursor-agent opens your browser. Keep additional usage off. Recheck agents after returning.';
@@ -547,7 +549,7 @@ async function previewPlan(group){
     ${assignmentLink(board.cards.find(c=>c.id===duplicate.existing))}${button('editPlan','Back to plan','quiet')}`);
   plan.packets=rows.map(r=>r.packet);
   const ready=runnerChoices().filter(a=>!plan.lead||signed(a));
-  const n=rows.length, left=Math.max(0,board.limit-board.used-board.reserved);
+  const n=rows.length, left=remaining();
   const reused=rows.filter(row=>row.packet.reviewDraft).length,minimum=2*n-reused;
   const issue=plan.lead&&rows.some(r=>r.route.manual)?'Computer use requires a separate manual handoff. Edit the team briefs to continue.':
     plan.lead&&!ready.length?'Connect a subscription account before starting a project team.':
@@ -559,7 +561,7 @@ async function previewPlan(group){
   modal(plan.lead?'Review team':'Review plan',`${plan.lead?'<div class="focus stack"><b>'+ (n-1)+' specialists → project lead → Navigator</b><p>Passing specialist reports are filed automatically. The lead gets up to 800 characters per result and 160 per assignment. A failed check stops the final report.</p></div>':''}
     <p>Each writer and reviewer sees only its own brief. Check each one before starting.</p>
     ${reused?'<p>'+reused+' saved '+(reused===1?'draft goes':'drafts go')+' straight to review. A revision may still use the selected writer.</p>':''}
-    <p>${esc(issue||('At least '+minimum+' starts. '+left+' available. Each revision takes two more starts. A failed attempt also counts. Check provider usage.'))}</p>
+    <p>${esc(issue||('At least '+minimum+' starts. '+(left===Infinity?'No daily cap':left+' available')+'. Each revision takes two more starts. A failed attempt also counts. Check provider usage.'))}</p>
     ${rows.map(({packet,route},i)=>`<div class="assignment">${plan.lead?'<b>'+(i===n-1?'Project lead · runs last':'Specialist '+(i+1))+'</b>':''}<span class="title">${esc(packet.objective)}</span><details><summary>${i+1}. ${esc(packet.project)} · ${packet.notes.length} pin${packet.notes.length===1?'':'s'} · View brief</summary>
       <div class="copy box">${esc(human(packet))}</div></details>${issue?'':teamFields(route,i,ready)}</div>`).join('')}
     ${issue?'':filingOption()}
@@ -612,7 +614,7 @@ function portfolioPanel(plan){
   return `<section data-portfolio class="box stack">
     <div class="row between wrap"><b>Development queue · ${label}</b>
       ${plan.enabled?button('togglePortfolio',plan.paused?'Resume assignments':'Pause new assignments','quiet small'):''}</div>
-    <small>${done} local branches ready · Available: ${esc((plan.providers||[]).map(k=>names[k]||k).join(', ')||'checking accounts')} · ${plan.tally?.used||0}/${plan.tally?.limit||0} starts</small>
+    <small>${done} local branches ready · Available: ${esc((plan.providers||[]).map(k=>names[k]||k).join(', ')||'checking accounts')} · ${plan.tally?.used||0}${plan.tally?.limit===null?' starts today · No daily cap':'/'+(plan.tally?.limit||0)+' starts'}</small>
     ${(plan.releases||[]).map(r=>'<p class="accent">'+esc(r)+'</p>').join('')}
     ${plan.summary?'<p class="copy">'+esc(plan.summary)+'</p>':''}
     ${plan.message?'<p class="warn">'+esc(plan.message)+'</p>':''}
@@ -670,7 +672,7 @@ async function showDepartment(id,keys=[]) {
   const suggested=p.source?data.proposal.source:'guide';
   const stop=data.floorPaused?'Workspace paused. No floor requests can run.':
     board.paused?'Daily queue paused.':data.running?'Work is already queued on this floor.':
-    board.used>=board.limit?'Daily start limit reached.':'';
+    board.limit!==null&&board.used>=board.limit?'Daily start limit reached.':'';
   modal(p.name,`<div class="focus stack"><h2>${esc(data.proposal.reason)}</h2>
     <p>${esc(data.goal||'No owner goal set.')}</p>
     <small>Local project brief · Reports over 14 days old or without a reliable date need confirmation.</small></div>
@@ -719,7 +721,7 @@ async function previewAdvice(){
   adviceRequest={question,project,includeReports,version:packet.version};
   const ready=runnerChoices().filter(signed);
   const reason=board.navigator.thinking||board.paused||board.cards.some(active)?'The queue must be idle and unpaused.':
-    board.limit<=board.used?'Daily limit reached.':!ready.length?'Choose an available signed-in account in Agents & limits.':'';
+    board.limit!==null&&board.limit<=board.used?'Daily limit reached.':!ready.length?'Choose an available signed-in account in Agents & limits.':'';
   modal('Navigator preview',`<b>${packet.included} of ${packet.total} projects · ${packet.bytes.toLocaleString()} of 8,192 bytes</b>
     ${packet.included<packet.total?'<p class="box warn">Only the projects listed below fit. Narrow the scope to include another project.</p>':''}
     <div class="box copy" id="advisorPacket">${esc(packet.prompt)}</div>
@@ -742,7 +744,7 @@ function fileForm(){
 function fileReview(packet,route,resume){
   prepared=packet;
   const ready=runnerChoices().filter(signed);
-  const left=board.limit-board.used-board.reserved,minimum=packet.reviewDraft?1:2;
+  const left=remaining(),minimum=packet.reviewDraft?1:2;
   const reason=ready.length<2?'Two signed-in accounts are required.':left<minimum?'You need '+minimum+' available starts.':'';
   if(route.author&&ready.some(a=>a.key===route.author))route.writer=route.author;
   if(!route.writer&&ready.length)route.writer=ready[0].key;
@@ -756,7 +758,7 @@ function fileReview(packet,route,resume){
     ${reason?'<p class="box warn">'+esc(reason)+'</p>':teamFields(route,0,ready)}
     <label class="fileOption"><input type="checkbox" id="stageOnPass"><span>Create the local branch after a passing review
     <small>Off by default. If enabled, Daily creates a commit only when the file, project scope and independent review still match. Nothing is pushed or deployed.</small></span></label>
-    <small>${minimum} starts minimum · ${left} available. A revision uses two more. Each failed attempt counts.</small>
+    <small>${minimum} starts minimum · ${left===Infinity?'No daily cap':left+' available'}. A revision uses two more. Each failed attempt counts.</small>
     <div class="row wrap actions">${resume?button('dismiss','Cancel','quiet'):button('fileBack','Edit brief','quiet')}
       ${reason?button('settings','Agents & limits','primary grow'):button('startChange',board.paused?'Queue change':packet.reviewDraft?'Review saved draft':'Start change','primary grow',resume||'')}</div>`);
   if(!reason)bindTeam(0,ready,true,route.author);
@@ -789,7 +791,7 @@ async function action(op,key) {
     case 'priorities':{
       const {items,eligible,available}=await call('priorities',{project:key||undefined});
       if(!items.length)return toast('No idle project with a goal or report. Check existing tasks or set a goal.');
-      return beginPlan(items,false,items.length+' of '+eligible+' idle projects selected. '+available+' starts available. '+(available<2?'Save a plan for later. ':'Each review needs at least two starts. '));
+      return beginPlan(items,false,items.length+' of '+eligible+' idle projects selected. '+(available===null?'No daily cap. ':available+' starts available. ')+(available!==null&&available<2?'Save a plan for later. ':'Each review needs at least two starts. '));
     }
     case 'fileChange':case 'editFromResult':
       fileRequest={project:key||c.project,text:'',file:'',from:op==='editFromResult'?c.id:undefined};
@@ -990,7 +992,7 @@ async function action(op,key) {
       const x=await call('owner');
       prepared=[
         'SPIN · '+x.date,
-        x.needReview+' need review · '+x.inbox+' unassigned · '+x.starts+'/'+x.limit+' starts'+(x.paused?' · paused':''),
+        x.needReview+' need review · '+x.inbox+' unassigned · '+x.starts+(x.limit===null?' starts today · No daily cap':'/'+x.limit+' starts')+(x.paused?' · paused':''),
         ...(x.portfolio?[...(x.portfolio.releases||[]),x.portfolio.summary||'Portfolio','Development queue'+(x.portfolio.paused?' · paused':''),...x.portfolio.rows.map(r=>
           [r.name,r.status,r.detail,r.commit,r.task||r.goal].filter(Boolean).join(' · '))]:[]),
         'Decisions ('+x.decisions.length+' of '+x.needReview+')',
@@ -1127,11 +1129,11 @@ async function action(op,key) {
         if(route.manual)dest.value='Grok Build';
         dest.onchange();return;
       }
-      const left=Math.max(0,board.limit-board.used-board.reserved),minimum=packet.reviewDraft?1:2;
+      const left=remaining(),minimum=packet.reviewDraft?1:2;
       modal('Draft & review',`<div class="copy box">${esc(human(packet))}</div>
         ${ready.length?teamFields(route,0,ready):'<p>Connect an agent or use a manual handoff.</p>'}
         <p>${packet.reviewDraft?'Send the saved draft straight to the reviewer. A requested revision may use the selected writer and one more review.':'Both sessions receive this brief. A review takes two to four starts, including one possible revision.'} Provider usage or charges may apply.</p>
-        <p>${left} ${left===1?'start':'starts'} available after queued work. ${left<minimum?'Daily limit too low for this run.':left<minimum+2?'A revision could exceed your limit.':''} ${board.paused?'Queue is paused.':''}</p>
+        <p>${left===Infinity?'No daily cap.':left+' starts available after queued work.'} ${left<minimum?'Daily limit too low for this run.':left<minimum+2?'A revision could exceed your limit.':''} ${board.paused?'Queue is paused.':''}</p>
         ${ready.length&&left>=minimum&&!c.pin&&!c.result&&!c.leadId?filingOption():''}
         <div class="row wrap">${button('handoff','Hand off…','quiet grow')+button('settings','Agents & limits','quiet grow')}
         ${ready.length&&left>=minimum?button('run',board.paused?'Queue for later':packet.reviewDraft?'Review saved draft':'Start review cycle','primary grow'):''}</div>`);

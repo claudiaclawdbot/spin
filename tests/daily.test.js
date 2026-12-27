@@ -1080,3 +1080,20 @@ test('goal analysis requires a unique source quote and a separate review, never 
   assert.equal(git('branch','--list','spin/*'),'');
   assert.deepEqual(calls,['codex','codex','claude']);
 });
+
+test('continuous company plan counts starts beyond saved limit and restores the preference on opt out',async t=>{
+  const {app,call,home}=await managedProject(t,async provider=>provider==='codex'?
+    JSON.stringify({before:'Blue sky',after:'Blue clear sky'}):'PASS\nOnly the requested word was inserted.');
+  call('limit',{limit:1});
+  const file=path.join(home,'portfolio.json');
+  const plan=JSON.parse(fs.readFileSync(file));
+  fs.writeFileSync(file,JSON.stringify({...plan,continuous:true}));
+  assert.equal(app.status().limit,null);
+  app.portfolioTick();
+  for(let i=0;i<18;i++)await tick();
+  assert.equal(app.status().used,2);
+  assert.equal(call('owner').portfolio.rows[0].status,'Branch ready');
+  assert.equal(call('owner').portfolio.tally.limit,null);
+  fs.writeFileSync(file,JSON.stringify(plan));
+  assert.equal(app.status().limit,1);
+});

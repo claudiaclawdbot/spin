@@ -144,17 +144,34 @@ function answer(role,raw) {
 // Some CLIs return a diagnostic on stdout. Inspect it only on failure. Never
 // persist raw provider output, account identifiers, file paths or prompt text.
 function runnerError(provider,text,code) {
-  if (/\b(?:session|usage|weekly|five.hour|5.hour|plan|rate)[ -]?limit\b|out of credits|quota exceeded|too many requests|hit your limit|extra usage|credit balance|\b429\b/i.test(text)) {
+  // Classify only diagnostics from a failed CLI, never successful draft text.
+  const detail=String(text).replace(/[_-]+/g,' ');
+  if (/\b(?:session|usage|weekly|monthly|five.hour|5.hour|plan|rate|request|credit) ?limits?\b|out of credits|quota (?:exceeded|exhausted)|(?:exceeded|exhausted) (?:your |the )?(?:usage |current )?quota|too many requests|hit your limit|extra usage|credit balance|insufficient quota|\b429\b/i.test(detail)) {
     const clock=text.match(/\bresets?\s+(?:at\s+)?((?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*[ap]m)\b/i);
     const time=clock?.[1].replace(/\s+/g,'').toUpperCase().replace(/([AP]M)$/,' $1');
     const name={claude:'Claude Code',codex:'Codex',grok:'Grok Build',omp:'OMP'}[provider]||'Provider';
     const message=name+' limit reached. '+(time?'The provider reports a reset at '+time+'.':'Check usage for the reset time.');
-    // Never infer a charge or buy more credits. Keep billing failures on
-    // manual hold. Durations are conservative retry delays, not promises
-    // that a particular provider's quota has renewed.
-    const manual=/out of credits|credit balance|extra usage|billing|spending cap/i.test(text);
-    const delay=/weekly/i.test(text)?7*24*60:/\b429\b|rate[ -]?limit|too many requests/i.test(text)?15:5*60;
-    const retryAt=manual?undefined:new Date(Date.now()+delay*60000).toISOString();
+    // Credit exhaustion and billing errors require manual attention. Never
+    // treat them as permission to purchase or route to a paid endpoint.
+    if(/out of credits|credit (?:balance|limit)|extra usage|billing|insufficient quota|spending cap/i.test(detail))
+      return Object.assign(Error(message),{limitRunner:provider});
+    const now=Date.now();
+    let seconds=/monthly/i.test(detail)?31*86400:/weekly/i.test(detail)?7*86400:
+      /\b429\b|rate ?limit|too many requests/i.test(detail)?900:5*3600;
+    const retry=text.match(/\bretry-after:\s*(\d{1,8})\b/i);
+    const relative=detail.match(/\b(?:resets?|(?:please )?(?:try again|retry)) in\s+(?:(\d{1,3})\s*h(?:ours?|rs?)?\s*)?(?:(\d{1,4})\s*m(?:in(?:ute)?s?)?\s*)?(?:(\d{1,5})\s*s(?:ec(?:ond)?s?)?)?\b/i);
+    const interval=relative&&Number(relative[1]||0)*3600+Number(relative[2]||0)*60+Number(relative[3]||0);
+    const iso=text.match(/\b(?:reset(?:s|_at)?|try again)\b[\s"':]*(?:at\s+)?(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d))/i);
+    if(retry)seconds=Number(retry[1]);
+    else if(interval)seconds=interval;
+    else if(iso&&Date.parse(iso[1])>now)seconds=(Date.parse(iso[1])-now)/1000;
+    else if(time&&!/weekly|monthly/i.test(detail)){
+      const local=new Date(now),[h,m]=time.split(' ')[0].split(':').map(Number);
+      local.setHours(h%12+(time.endsWith('PM')?12:0),m||0,0,0);
+      if(+local<=now)local.setDate(local.getDate()+1);
+      seconds=(+local-now)/1000;
+    }
+    const retryAt=new Date(now+Math.max(60,seconds)*1000).toISOString();
     return Object.assign(Error(message),{limitRunner:provider,retryAt});
   }
   return Error(failureHint(text,code));

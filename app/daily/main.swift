@@ -271,7 +271,11 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         loaded=false
         web.reload()
     }
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { !CommandLine.arguments.contains("--continuous") }
+    func applicationShouldHandleReopen(_ sender:NSApplication, hasVisibleWindows flag:Bool)->Bool {
+        if !flag { window.makeKeyAndOrderFront(nil) }
+        return true
+    }
     func applicationWillTerminate(_ notification:Notification) {
         quitting=true
         input.fileHandleForWriting.closeFile()

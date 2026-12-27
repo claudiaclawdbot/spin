@@ -199,3 +199,9 @@ Use the normal workspace driver. Each supervisor invocation checks completed wor
 The web dashboard shows status and review feedback. The Navigator brief omits full drafts. Use scripts/org report ID for the draft and evidence history. Accepted means QA approved this exact draft. No commercial result, spending authority or permission to send follows from it. Existing goal and job commands still work independently. Roles describe workflow scope, not an OS security boundary. Workers run under the same account and must be trusted. The queue contains private drafts and review history.
 
 Run node --test tests/mission.test.js to reproduce an offline delivery, rejection, correction and approval. The test uses the real CLI and dispatcher, temporary projects and deterministic stand-ins for the two model sessions. It restarts the dispatcher on every tick.
+
+### Continuous company operation
+
+An enabled private portfolio with `continuous: true` removes the local start ceiling for that profile. Daily keeps counting attempts, returns a null limit in reports, and restores the saved personal limit when the option is removed. Pause still stops dispatch. Account limits, separate reviewers, and project holds still apply. Daily revisits the plan every minute and refreshes account availability every 15 minutes. It waits when evidence or eligible work runs out.
+
+Launch with `--continuous` to keep the coordinator running after closing its window. Click the Dock icon to reopen. Quit stops it.
