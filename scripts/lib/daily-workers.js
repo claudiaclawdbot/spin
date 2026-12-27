@@ -149,7 +149,13 @@ function runnerError(provider,text,code) {
     const time=clock?.[1].replace(/\s+/g,'').toUpperCase().replace(/([AP]M)$/,' $1');
     const name={claude:'Claude Code',codex:'Codex',grok:'Grok Build',omp:'OMP'}[provider]||'Provider';
     const message=name+' limit reached. '+(time?'The provider reports a reset at '+time+'.':'Check usage for the reset time.');
-    return Object.assign(Error(message),{limitRunner:provider});
+    // Never infer a charge or buy more credits. Keep billing failures on
+    // manual hold. Durations are conservative retry delays, not promises
+    // that a particular provider's quota has renewed.
+    const manual=/out of credits|credit balance|extra usage|billing|spending cap/i.test(text);
+    const delay=/weekly/i.test(text)?7*24*60:/\b429\b|rate[ -]?limit|too many requests/i.test(text)?15:5*60;
+    const retryAt=manual?undefined:new Date(Date.now()+delay*60000).toISOString();
+    return Object.assign(Error(message),{limitRunner:provider,retryAt});
   }
   return Error(failureHint(text,code));
 }

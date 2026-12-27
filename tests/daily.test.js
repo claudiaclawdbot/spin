@@ -1064,3 +1064,19 @@ test('linked worktrees require reciprocal Git metadata',async t=>{
   fs.copyFileSync(path.join(linked,'.git'),path.join(other,'.git'));
   assert.throws(()=>changes.snapshot({dir:other},'title.txt'),/registered Git worktree/);
 });
+test('goal analysis requires a unique source quote and a separate review, never stages its own work',async t=>{
+  const calls=[];
+  const {app,save,git}=await managedProject(t,async (runner,input)=>{
+    calls.push(runner);
+    if(calls.length===1)return JSON.stringify({quote:'Blue sky',issue:'The published palette describes the wrong color.',task:'Use green in the heading.',check:'Heading says Green sky.'});
+    return runner==='codex'?replacement:'PASS\nThe requested phrase is present.';
+  });
+  save({insert:undefined,scout:true,text:'Investigate palette consistency.'});
+  app.portfolioTick();
+  for(let i=0;i<17;i++)await tick();
+  const c=app.status().cards[0];
+  assert.equal(c.status,'review');
+  assert.match(c.text,/Heading says Green sky/);
+  assert.equal(git('branch','--list','spin/*'),'');
+  assert.deepEqual(calls,['codex','codex','claude']);
+});

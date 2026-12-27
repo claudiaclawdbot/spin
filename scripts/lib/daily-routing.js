@@ -58,4 +58,28 @@ function alternate(card,failed,runners,holds) {
   const next=card.fallback==='pair'?(card.writer===failed?card.reviewer:card.writer):card.fallback;
   if(next!==failed&&accounts.includes(next)&&!holds[next]&&runners.some(a=>a.key===next&&a.ready))return next;
 }
-module.exports={accounts,overrides,preferences,kind,recommend,validate,alternate};
+// Automatic handoff is a separate opt-in from an individual card preview.
+// A verified Grok model must travel with the card so a login alone never
+// makes Cursor a candidate. The CLI repeats its login and catalog checks.
+// Cursor Pro does not consistently return on-demand spending settings.
+// Require an explicit included-only confirmation in the private plan as
+// well as a fresh preflight rejecting visible overage flags at launch.
+function portfolioProviders(plan){
+  const order=plan?.providers??['codex','claude'];
+  if(!Array.isArray(order)||order.some(k=>!accounts.includes(k)))return [];
+  return order.filter(k=>k!=='grok'||plan?.grokIncludedOnlyConfirmed===true);
+}
+function availableSubscriptions(runners,holds={},providers=['codex','claude']){
+  if(!Array.isArray(providers)||providers.some(k=>!accounts.includes(k)))return [];
+  return [...new Set(providers)].filter(k=>!holds[k]&&runners.some(a=>
+    a.key===k&&a.ready&&(k!=='grok'||a.model)));
+}
+function portfolioTeam(runners,holds,providers,author){
+  const available=availableSubscriptions(runners,holds,providers);
+  const writer=author||available[0];
+  const reviewer=available.find(k=>k!==writer);
+  if(!accounts.includes(writer)||!reviewer)throw Error('Wait for an independent subscription team. Check Agents & limits.');
+  const fallback=available.find(k=>k!==writer&&k!==reviewer)||'';
+  return {writer,reviewer,fallback};
+}
+module.exports={portfolioProviders,availableSubscriptions,portfolioTeam,accounts,overrides,preferences,kind,recommend,validate,alternate};

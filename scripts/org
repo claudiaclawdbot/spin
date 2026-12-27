@@ -312,6 +312,27 @@ const verbs = {
     });
   },
 
+  'retire-job'(p) {
+    const [id]=p.pos;
+    if(!id||p.pos.length!==1||!validId(id)||Object.keys(p.flags).join()!=='note'||
+       typeof p.flags.note!=='string'||!p.flags.note.trim()||p.flags.note.length>300)
+      die(1,'usage: org retire-job <id> --note "reason"');
+    return withLock('queue',()=>{
+      const q=readJSON(F.queue);
+      const matches=q.jobs.filter(j=>j.id===id);
+      if(!fs.existsSync(path.join(F.runs,'STOP'))||matches.length!==1||
+         matches[0].status!=='queued'||matches[0].mission_id||matches[0].started_at||
+         q.jobs.some(j=>['queued','running'].includes(j.status)&&j.after?.includes(id)))
+        die(2,'Only unstarted standalone jobs without active dependents may be retired while paused.');
+      const at=nowISO();
+      Object.assign(matches[0],{status:'blocked',result:p.flags.note.trim(),blocked_at:at,updated_at:at,
+        attention_status:'acknowledged',acknowledged_at:at,acknowledgement_note:p.flags.note.trim()});
+      q.updated_at=at;
+      writeJSONatomic(F.queue,q);
+      ok('Retired '+id);
+    });
+  },
+
   'acknowledge-job'(p) {
     const id = p.pos[0];
     if (!id || p.pos.length !== 1)
@@ -510,6 +531,7 @@ if (!verb || verb === 'help' || verb === '--help' || verb === '-h') {
   ok('  goal-review ID active|paused|achieved "evidence"   queue-job accepts --goal ID');
   ok('  queue-job <project> <type> "<desc>" [--max-runtime SEC] [--after ID[,ID...]]');
   ok('  update-job <id> [--description "..."] [--max-runtime SEC] [--after ID[,ID...]] [--clear-after] [--requeue]');
+  ok('  retire-job <id> --note "reason"');
   ok('  acknowledge-job <id> [--note "..."]');
   ok('  set-handoff <project> [--file F]        set-state <project> [--status S] [--next "…"]');
   ok('  escalate "<item>"                       resolve-escalation <sel> [--note "…"]');

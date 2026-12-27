@@ -612,12 +612,14 @@ function portfolioPanel(plan){
   return `<section data-portfolio class="box stack">
     <div class="row between wrap"><b>Development queue · ${label}</b>
       ${plan.enabled?button('togglePortfolio',plan.paused?'Resume assignments':'Pause new assignments','quiet small'):''}</div>
-    <small>${done} local branches ready · Codex writes · Claude reviews · No automatic releases</small>
+    <small>${done} local branches ready · Available: ${esc((plan.providers||[]).map(k=>names[k]||k).join(', ')||'checking accounts')} · ${plan.tally?.used||0}/${plan.tally?.limit||0} starts</small>
+    ${(plan.releases||[]).map(r=>'<p class="accent">'+esc(r)+'</p>').join('')}
     ${plan.summary?'<p class="copy">'+esc(plan.summary)+'</p>':''}
     ${plan.message?'<p class="warn">'+esc(plan.message)+'</p>':''}
     ${plan.rows.map(r=>`<div class="overviewRow stack">
       <div class="row between"><b>${esc(r.name)}</b><small>${esc(r.status)}</small></div>
       <p>${esc(r.task||r.goal)}</p>
+      ${r.writer?'<small>'+esc(names[r.writer]||r.writer)+' → '+esc(names[r.reviewer]||r.reviewer)+' · independent review</small>':''}
       ${r.detail?'<small class="copy">'+esc(r.detail)+'</small>':''}
       ${r.card?'<div class="row between"><small>'+esc(r.commit?.slice(0,10)||r.file)+' · '+r.receipts.length+' receipts</small>'+button('jump','Inspect','quiet small',r.card)+'</div>':''}
     </div>`).join('')}
@@ -989,7 +991,7 @@ async function action(op,key) {
       prepared=[
         'SPIN · '+x.date,
         x.needReview+' need review · '+x.inbox+' unassigned · '+x.starts+'/'+x.limit+' starts'+(x.paused?' · paused':''),
-        ...(x.portfolio?[x.portfolio.summary||'Portfolio','Development queue'+(x.portfolio.paused?' · paused':''),...x.portfolio.rows.map(r=>
+        ...(x.portfolio?[...(x.portfolio.releases||[]),x.portfolio.summary||'Portfolio','Development queue'+(x.portfolio.paused?' · paused':''),...x.portfolio.rows.map(r=>
           [r.name,r.status,r.detail,r.commit,r.task||r.goal].filter(Boolean).join(' · '))]:[]),
         'Decisions ('+x.decisions.length+' of '+x.needReview+')',
         ...x.decisions.map(d=>d.project+' · '+d.status+' · '+d.task+(d.reason?' · '+d.reason:'')),

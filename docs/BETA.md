@@ -18,16 +18,26 @@ The build produces a ZIP and SHA-256 file in dist. The Mac compatibility job in 
 
 ### Run a bounded development queue
 
-Daily is manual by default. A private portfolio plan opts the Mac into automatic assignments. Only install a plan you trust. An enabled plan authorizes sending the named tracked file and task to the signed-in Codex writer and Claude reviewer. It can consume subscription quota and create local branches. There is no remote push, deployment, shell command or project test run in this workflow.
+Daily is manual by default. A private portfolio plan opts the Mac into automatic assignments. Only install a plan you trust. An enabled plan authorizes sending the named tracked file and task to the signed-in approved subscription team. It can consume subscription quota and create local branches. There is no remote push, deployment, shell command or project test run in this workflow.
 
 The local coordinator reads `portfolio.json` beside `daily.json` on account refresh and about once a minute while Daily is open. Use an owner-only regular file with mode 0600. Keep the legacy driver paused and resolve existing work first. Avoid adding customer data, credentials or private account details. The plan has these fields.
 
-- Set `schema` to 1 and `enabled` to true. Set `executiveReview` to true to send project names, goals, tasks, holds, commit references and receipt counts to Codex for one decision brief per changed set of terminal results.
+- Set `schema` to 1 and `enabled` to true. Set `executiveReview` to true to send project names, goals, tasks, holds, commit references and receipt counts to an available advisor for one decision brief per changed set of terminal results.
 - Supply an ordered `projects` array with a unique registered `id`, exact absolute `dir`, display `name` and `goal` for every managed project. Use a `hold` string to exclude a project and show the reason. Unlisted registered projects are also excluded when a plan is present.
 - An assignment needs a `task` identifier, `text` objective, `base` commit, relative `file` and repository-local `author` and `email` matching the registered GitHub no-reply identity. Only one assignment per project is active in a plan. Use a fresh task identifier and base for the next cycle.
 - Omit `insert` for a general replacement. Inspect the reviewed proposal and choose **Create local branch** to proceed. For a narrow additive edit, set `insert` to the exact new fragment. After independent review, Daily checks that only this fragment and adjacent whitespace changed before automatically creating a local branch.
 
 Open **Navigator** to pause new assignments, inspect results or view the **Owner brief**. Pause leaves the current assignment running. Use **Stop** on the card to interrupt it. A malformed review can be retried once from verified writer evidence. Check the resulting diff and run project-specific tests before release. The last report is saved to `portfolio-report.json`. Closing Daily stops monitoring. Interrupted work requires review on reopen.
+
+### Discovery and subscription recovery
+
+A local controller can call `scripts/lib/daily-discovery.js` to rank findings from a list of explicitly enrolled tracked files. Supply a pinned base and `discover` file list. The controller passes the resulting assignments to Daily through the private plan. Source checks cover error announcements, loading status, disclosure state and redundant icons. A match can justify a local review branch. It cannot approve a release.
+
+For an exploratory task, set `scout` to true on a single-file assignment and omit `insert`. The first agent may decline or propose a concrete fix with a unique quotation from that file and an observable check. Only a proposal with matching evidence enters writing and independent review. The reviewed draft still needs a separate branch decision. Use a new goal and task identifier when the reviewed scope changes.
+
+An ordered `providers` array opts managed cards into automatic quota recovery. The supported subscription keys are `codex`, `claude` and `grok`. The last stays on standby unless `grokIncludedOnlyConfirmed` is true and the Cursor Pro and model checks pass. Check that on-demand billing is disabled before enabling it. A CLI login cannot guarantee a billing ceiling. Keep paid API fallback off.
+
+If a writer reaches a usage limit, Daily retries the same brief with an eligible writer and reserves a different reviewer. A reviewer handoff retains the exact draft and checks its receipt. When no independent team is available, Daily waits. Retry windows depend on the reported limit. Billing failures require manual resolution. Each provider gets at most two attempts per role and round. A general task failure, owner stop or changed scope never authorizes an automatic provider switch. Completed work and daily start counters persist across restarts.
 
 ### Manage by exception
 

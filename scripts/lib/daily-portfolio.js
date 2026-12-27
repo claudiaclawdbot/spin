@@ -19,6 +19,7 @@ function read(home){
         typeof p.goal!=='string'||!p.goal||!path.isAbsolute(p.dir))throw Error();
       ids.add(p.id);
       if(p.hold){if(typeof p.hold!=='string')throw Error();continue;}
+      if(p.scout&&p.insert)throw Error();
       if(![p.task,p.file,p.text,...(p.insert===undefined?[]:[p.insert])].every(x=>typeof x==='string'&&x.trim()&&x.length<=1200)||
         !/^[a-f0-9]{40,64}$/.test(p.base)||!/^\d+\+[a-zA-Z0-9-]+@users\.noreply\.github\.com$/.test(p.email)||
         !/^[a-zA-Z0-9-]+$/.test(p.author)||!p.email.endsWith('+'+p.author+'@users.noreply.github.com'))throw Error();
