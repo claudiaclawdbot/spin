@@ -571,19 +571,33 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     }
     return c;
   }
+  // A timed-out account may be reserved for later review. It is never
+  // called until its hold has expired, even if a draft is ready sooner.
+  function deferredReviewer(config,writer){
+    if(config?.continuous!==true||!writer)return;
+    return routing.availableSubscriptions(runners,{},routing.portfolioProviders(config))
+      .find(k=>k!==writer&&Number.isFinite(Date.parse(state.holds?.[k]?.retryAt)));
+  }
   function queue(c,r) {
     gate(c.project);
     check(c.status!=='done','Reopen this item first.');
     check(!active?.advisor,'Wait for the current recommendation.');
     const config=c.portfolioKey&&plan();
+    let schedulingHolds=state.holds;
     if(config&&Array.isArray(config.providers)){
       const prior=current(c);
       const author=prior&&prior.status==='blocked'&&job(prior)?.role==='qa'&&
         state.jobs.find(j=>j.mission_id===prior.id&&j.round===prior.round&&j.role==='delivery'&&j.status==='completed')?.runner;
-      r={...r,...routing.portfolioTeam(runners,state.holds,routing.portfolioProviders(config),author)};
+      const providers=routing.portfolioProviders(config);
+      const ready=routing.availableSubscriptions(runners,state.holds,providers);
+      const later=!author&&ready.length===1&&deferredReviewer(config,ready[0]);
+      if(later){
+        r={...r,writer:ready[0],reviewer:later,fallback:''};
+        schedulingHolds={...state.holds,[later]:undefined};
+      }else r={...r,...routing.portfolioTeam(runners,state.holds,providers,author)};
     }
     delete c.pendingSubscription;
-    const team=routing.validate(r,runners,policy(c.project),state.holds);
+    const team=routing.validate(r,runners,policy(c.project),schedulingHolds);
     if(c.subtasks||c.leadId)check(![team.writer,team.reviewer].includes('omp'),'Project teams use signed-in accounts only.');
     if(c.change){
       check(!c.delivery&&current(c)?.status!=='accepted','This edit has already been reviewed.');
@@ -1090,7 +1104,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       if(j.id!==c.pendingSubscription&&!interrupted)continue;
       const free=ready.filter(k=>!state.holds?.[k]);
       if(used()+reserved()+(j.role==='qa'?1:2)>budget()||
-          (j.role==='qa'?!free.some(k=>k!==c.writer):free.length<2))continue;
+          (j.role==='qa'?!free.some(k=>k!==c.writer):free.length<2&&!deferredReviewer(config,free[0])))continue;
       try{
         const p=projectFor(c.project);
         portfolio.verify(config,p,c);
@@ -1134,7 +1148,8 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           x.runner===k&&x.started_at&&Date.parse(x.started_at)>=after).length<2;
       };
       const writer=author||available.find(k=>k!==c.reviewer&&canTry(k))||available.find(canTry);
-      const reviewer=available.find(k=>k!==writer&&(j.role!=='qa'||canTry(k)));
+      const reviewer=available.find(k=>k!==writer&&(j.role!=='qa'||canTry(k)))||
+        (j.role==='delivery'&&deferredReviewer(config,writer));
       if(!writer||!reviewer||j.role==='qa'&&!author)return false;
       missions.retryStep(state,lanes,m.id,now(),j.role);
       c.writer=writer;c.reviewer=reviewer;c.grokModel=modelFor('grok');
@@ -1174,6 +1189,13 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           const config=plan();
           portfolio.verify(config,projectFor(c.project),c);
           const runner=j.role==='delivery'?c.writer:c.reviewer;
+          if(j.role==='qa'&&runner!==c.writer&&state.holds?.[runner]&&config.continuous===true&&
+              routing.portfolioProviders(config).includes(runner)&&state.holds[runner].retryAt){
+            c.pendingSubscription=j.id;
+            c.limitRunner=runner;
+            block(c,'Draft saved. Waiting for independent review after the subscription resets.');
+            return;
+          }
           check(routing.portfolioProviders(config).includes(runner)&&!state.holds?.[runner],
             'Subscription availability changed. Review the portfolio plan.');
         }

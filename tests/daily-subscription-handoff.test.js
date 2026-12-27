@@ -177,3 +177,24 @@ test('explicit provider delays take precedence and billing remains a manual hold
   assert.equal(delay('429 reset_at: 2026-01-01T02:00:00Z'),7200000);
   assert.equal(runnerError('claude','429 insufficient_quota',1).retryAt,undefined);
 });
+
+test('two subscriptions switch writers on quota, park the draft and resume independent QA',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.UTC(2026,0,1)});
+  const calls=[];
+  const {app,open}=await setup(t,async(provider,input)=>{
+    calls.push(provider);
+    if(calls.length===1)throw runnerError(provider,'rate limit. Retry-After: 90',1);
+    return input.includes('internal reviewer')?pass:draft;
+  },{continuous:true,grokIncludedOnlyConfirmed:false});
+  app.portfolioTick();await turns();
+  assert.deepEqual(calls,['codex','claude']);
+  assert.equal(app.status().cards[0].status,'blocked');
+  app.close();
+  const resumed=await open();
+  resumed.portfolioTick();await turns();
+  assert.deepEqual(calls,['codex','claude']);
+  t.mock.timers.tick(91000);
+  resumed.portfolioTick();await turns();
+  assert.deepEqual(calls,['codex','claude','codex']);
+  assert.equal(resumed.status().cards[0].phase,'accepted');
+});
