@@ -11,6 +11,7 @@ const workers = require('./daily-workers');
 const navigator = require('./daily-navigator');
 const context = require('./daily-context');
 const routing = require('./daily-routing');
+const portfolio = require('./daily-portfolio');
 const changes = require('./daily-changes');
 const {brief} = require('./brief');
 const {jobNeedsAttention} = require('./job-attention');
@@ -232,7 +233,6 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     for (const c of state.cards.filter(c=>live(c)||pending(c))) block(c,'Interrupted. Review before starting another run.');
   });
 
-  const portfolio=require('./daily-portfolio');
   const plan=()=>portfolio.read(home);
   function budget(){
     const spec=plan();
