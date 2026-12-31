@@ -3,6 +3,8 @@ import WebKit
 
 // Private pipe to scripts/org daily. Only the bundled top document has a bridge.
 final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+    let preview = Bundle.main.bundleIdentifier == "app.whirlhouse.mac"
+    var displayName:String { preview ? "Whirlhouse" : "SPIN Daily" }
     let root = Bundle.main.resourceURL!
     var page: URL { root.appendingPathComponent("ui/index.html") }
     var window: NSWindow!
@@ -31,7 +33,7 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let app = NSMenu()
-        app.addItem(withTitle:"Quit SPIN Daily",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
+        app.addItem(withTitle:"Quit \(displayName)",action:#selector(NSApplication.terminate(_:)),keyEquivalent:"q")
         menu.addItem(withTitle:"",action:nil,keyEquivalent:"").submenu = app
         let edit = NSMenu(title:"Edit")
         for (label,key,sel) in [("Undo","z","undo:"),("Redo","Z","redo:"),("Cut","x","cut:"),("Copy","c","copy:"),("Paste","v","paste:"),("Select All","a","selectAll:")] {
@@ -50,12 +52,12 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width:800,height:540)
-        window.title = "SPIN Daily"
+        window.title = displayName
         window.appearance = NSAppearance(named:.darkAqua)
         window.titlebarSeparatorStyle = .none
         window.contentView = web
         window.center()
-        window.setFrameAutosaveName("SPIN Daily")
+        window.setFrameAutosaveName(displayName)
         if !smoke { window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps:true) }
         do { try start() } catch { return fail(error.localizedDescription) }
         web.loadFileURL(page,allowingReadAccessTo:page.deletingLastPathComponent())
@@ -66,7 +68,7 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         if quitting { return }
         if smoke { fputs(reason+"\n",stderr); exit(1) }
         let alert = NSAlert()
-        alert.messageText = "SPIN Daily could not continue"
+        alert.messageText = "\(displayName) could not continue"
         alert.informativeText = reason
         alert.runModal()
         NSApp.terminate(nil)
@@ -75,18 +77,19 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
         let node = [root.path+"/bin/node","/usr/local/bin/node","/opt/homebrew/bin/node"].first {
             FileManager.default.isExecutableFile(atPath:$0)
         }
-        guard let node else { return fail("Install Node.js 22 or newer, then reopen SPIN Daily.") }
+        guard let node else { return fail("Install Node.js 22 or newer, then reopen \(displayName).") }
         worker.executableURL = URL(fileURLWithPath:node)
         worker.arguments = [root.path+"/scripts/org","daily"]
         worker.currentDirectoryURL = root
         var env = ProcessInfo.processInfo.environment
         for key in ["NODE_OPTIONS","NODE_PATH","SPIN_ROOT","OMP_ROOT"] { env.removeValue(forKey:key) }
+        env["SPIN_PREVIEW"] = preview ? "1" : "0"
         worker.environment = env
         worker.standardInput = input
         worker.standardOutput = output
         worker.standardError = errors
         worker.terminationHandler = { [weak self] _ in
-            DispatchQueue.main.async { self?.fail("The local coordinator stopped. Check for another open copy of SPIN Daily and verify access to your profile.") }
+            DispatchQueue.main.async { self?.fail("The local coordinator stopped. Daily and Whirlhouse share one queue. Close the other app and make sure the profile is accessible.") }
         }
         try worker.run()
         DispatchQueue.global().async { [self] in
@@ -141,6 +144,9 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if let data = try? JSONSerialization.data(withJSONObject:out) { deliver(data) }
         }
         switch op {
+        case "workspace","workspaceInfo","desktopCheck","cancelDesktop","runOne","stopOnce":
+            guard preview && !smoke else { return reply(false,error:"Unavailable in this build.") }
+            send(msg)
         case "smoke":
             if smoke {
                 for key in setupKeys {
@@ -233,11 +239,24 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             NSWorkspace.shared.open([launcher],withApplicationAt:terminal,configuration:.init()) { _,error in
                 reply(error == nil,error:error?.localizedDescription)
             }
+        case "growth":
+            // The web view never chooses a path, destination or program.
+            let fm = FileManager.default
+            let desk = fm.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/SPIN Daily/Growth/index.html").standardizedFileURL
+            guard !smoke, desk.resolvingSymlinksInPath().path == desk.path,
+                  let info = try? fm.attributesOfItem(atPath:desk.path),
+                  info[.type] as? FileAttributeType == .typeRegular,
+                  (info[.ownerAccountID] as? NSNumber)?.uint32Value == getuid(),
+                  let mode = info[.posixPermissions] as? NSNumber, mode.intValue & 0o077 == 0
+            else { return reply(false,error:"Private growth desk unavailable. Refresh the local campaign queue.") }
+            if NSWorkspace.shared.open(desk) { reply() }
+            else { reply(false,error:"Could not open the growth desk.") }
         case "service":
             guard !smoke, let key=msg["key"] as? String, let address=services[key], let url=URL(string:address)
             else { return reply(false,error:"Unknown destination.") }
             if NSWorkspace.shared.open(url) { reply() }
             else { reply(false,error:"Unable to open the default browser.") }
+        case "spin" where preview: reply(false,error:"Choose a project in Workspaces.")
         case "editor","spin","reveal":
             guard !smoke else { return reply(false) }
             let url = URL(fileURLWithPath:op == "spin" ? "/Applications/SPIN.app" : "/Applications/Cursor.app")

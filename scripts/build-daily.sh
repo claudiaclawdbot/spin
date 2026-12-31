@@ -8,13 +8,36 @@ if [[ -z "${DEVELOPER_DIR:-}" && -x /Library/Developer/CommandLineTools/usr/bin/
 fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-app="$tmp/SPIN Daily.app"
+name="SPIN Daily"
+identifier=dev.spin.daily
+binary=Daily
+version=5.0.0
+build=50029
+preview=0
+if [[ "${1:-}" == --whirlhouse ]]; then
+  shift
+  name=Whirlhouse
+  identifier=app.whirlhouse.mac
+  binary=Whirlhouse
+  version=6.0.0
+  build=60001
+  preview=1
+fi
+app="$tmp/$name.app"
 contents="$app/Contents"
 res="$contents/Resources"
 mkdir -p "$contents/MacOS" "$res/ui" "$res/scripts/lib" dist
 cp app/daily/{index.html,daily.js} docs/assets/spin-cap.svg "$res/ui/"
 cp scripts/org "$res/scripts/"
-cp scripts/lib/{daily,daily-discovery,daily-portfolio,daily-changes,daily-context,daily-grok,daily-routing,daily-navigator,daily-workers,brief,job-attention,mission,spin-runtime}.js "$res/scripts/lib/"
+cp scripts/lib/{daily,daily-outcome,daily-discovery,daily-portfolio,daily-changes,daily-context,daily-grok,daily-routing,daily-navigator,daily-workers,brief,job-attention,mission,spin-runtime}.js "$res/scripts/lib/"
+if (( preview )); then
+  cp scripts/lib/preview-{desktop,floors,omp}.js "$res/scripts/lib/"
+  cp scripts/{codex-computer-use.sh,omp-mcp-bootstrap.js} "$res/scripts/"
+  cp app/daily/whirlhouse.js "$res/ui/"
+  sed -i '' 's@<script src="daily.js">@<script src="whirlhouse.js"></script><script src="daily.js">@;s@<title>SPIN Daily</title>@<title>Whirlhouse</title>@;s@<strong>SPIN <span>Daily</span></strong><b class="beta">BETA</b>@<strong>Whirlhouse</strong>@;s/How Daily works/How it works/g' "$res/ui/index.html"
+  # The data directory and wire protocol remain compatible with Daily.
+  sed -i '' -E 's/SPIN Daily/Whirlhouse/g;s/How Daily works/How it works/g;s/Daily (limit|start|queue)/Background \1/g;s/Daily/Whirlhouse/g' "$res/ui/daily.js"
+fi
 cp LICENSE "$res/"
 # Fixed Terminal launchers share the same executable resolution as the worker.
 mkdir "$res/connect"
@@ -34,17 +57,20 @@ done
 echo 'Install Node.js 22 or newer, then reopen SPIN Daily.' >&2
 exit 1
 LAUNCHER
+  if (( preview )); then
+    sed -i '' 's@/usr/bin/env -i @/usr/bin/env -i SPIN_PREVIEW=1 @;s/SPIN Daily/Whirlhouse/g' "$launcher"
+  fi
   chmod 755 "$launcher"
   bash -n "$launcher"
 done
-cat > "$contents/Info.plist" <<'PLIST'
+cat > "$contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>SPIN Daily</string>
-<key>CFBundleIdentifier</key><string>dev.spin.daily</string>
-<key>CFBundleExecutable</key><string>Daily</string>
-<key>CFBundleShortVersionString</key><string>5.0.0</string>
-<key>CFBundleVersion</key><string>50023</string>
+<key>CFBundleName</key><string>$name</string>
+<key>CFBundleIdentifier</key><string>$identifier</string>
+<key>CFBundleExecutable</key><string>$binary</string>
+<key>CFBundleShortVersionString</key><string>$version</string>
+<key>CFBundleVersion</key><string>$build</string>
 <key>CFBundleIconFile</key><string>SPIN</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -55,7 +81,7 @@ PLIST
 arch="$(uname -m)"
 swift="$(xcrun --find swiftc)"
 "$swift" -sdk "$(xcrun --sdk macosx --show-sdk-path)" -module-cache-path "${SPIN_MODULE_CACHE:-$tmp/modules}" \
-  -target "$arch-apple-macos14.0" -O app/daily/main.swift -o "$contents/MacOS/Daily"
+  -target "$arch-apple-macos14.0" -O app/daily/main.swift -o "$contents/MacOS/$binary"
 # Render the same vector as the site and sidebar without touching the 4.1 icon.
 cat > "$tmp/icon.swift" <<'SWIFT'
 import AppKit
@@ -107,13 +133,13 @@ SWIFT
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 if [[ "${1:-}" == --test ]]; then
-  SPIN_DAILY_HOME="$tmp/profile" "$contents/MacOS/Daily" --smoke
+  SPIN_DAILY_HOME="$tmp/profile" "$contents/MacOS/$binary" --smoke
 fi
-zip="SPIN-Daily-macOS-$arch.zip"
+zip="${name// /-}-macOS-$arch.zip"
 ditto -c -k --keepParent "$app" "$tmp/$zip"
-if [[ -e 'dist/SPIN Daily.app' ]]; then
-  [[ "$(plutil -extract CFBundleIdentifier raw -o - 'dist/SPIN Daily.app/Contents/Info.plist')" == dev.spin.daily ]]
-  mv 'dist/SPIN Daily.app' "$tmp/previous.app"
+if [[ -e "dist/$name.app" ]]; then
+  [[ "$(plutil -extract CFBundleIdentifier raw -o - "dist/$name.app/Contents/Info.plist")" == "$identifier" ]]
+  mv "dist/$name.app" "$tmp/previous.app"
 fi
 mv "$app" dist/
 mv "$tmp/$zip" dist/

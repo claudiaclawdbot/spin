@@ -29,7 +29,7 @@ async function setup(t,execute,options={}){
   const config={schema:1,providers,grokIncludedOnlyConfirmed:true,enabled:true,projects:[spec],...options};
   fs.writeFileSync(path.join(home,'portfolio.json'),JSON.stringify(config),{mode:0o600});
   const open=async()=>{
-    const app=session({home,org,execute});await app.probe(async()=>accounts);
+    const app=session({home,org,execute,preview:options.preview});await app.probe(async()=>accounts);
     t.after(()=>app.close());return app;
   };
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -197,4 +197,84 @@ test('two subscriptions switch writers on quota, park the draft and resume indep
   resumed.portfolioTick();await turns();
   assert.deepEqual(calls,['codex','claude','codex']);
   assert.equal(resumed.status().cards[0].phase,'accepted');
+});
+
+test('Whirlhouse runs just the highest priority assignment while paused and keeps the receipt',async t=>{
+  const calls=[];
+  const {app,home}=await setup(t,async key=>{
+    calls.push(key);
+    return calls.length===1?draft:pass;
+  },{preview:true});
+  const file=path.join(home,'portfolio.json'),config=JSON.parse(fs.readFileSync(file));
+  // The two entries use distinct registered roots and identical commits.
+  const second={...config.projects[0],id:'beta',name:'Beta',score:100};
+  second.dir=path.join(path.dirname(second.dir),'beta');
+  fs.cpSync(config.projects[0].dir,second.dir,{recursive:true});
+  config.projects.push(second);
+  const registry=path.join(home,'../org/OMP_HARNESS.json');
+  fs.writeFileSync(registry,JSON.stringify({projects:{alpha:{code_path:config.projects[0].dir},beta:{code_path:second.dir}}}));
+  fs.writeFileSync(file,JSON.stringify(config));
+  app.command({op:'pause',pause:true});
+  const board=app.command({op:'refresh'});
+  assert.equal(board.portfolio.rows[0].project,'beta');
+  const key=board.preview.next;
+  assert.ok(key);
+  assert.throws(()=>app.command({op:'runOne',key:'stale'}),/plan changed/);
+  app.command({op:'runOne',key});
+  assert.throws(()=>app.command({op:'runOne',key}),/plan changed/);
+  await turns();app.portfolioTick();await turns();
+  assert.deepEqual(calls,['codex','claude']);
+  assert.equal(app.paused(),true);
+  assert.equal(app.status().cards.length,1);
+  assert.equal(app.status().cards[0].status,'review');
+  assert.equal(app.status().portfolio.rows[0].receipts.length,2);
+  assert.equal(app.status().portfolio.rows[1].status,'Planned');
+  assert.notEqual(app.status().preview.next,key);
+});
+test('Whirlhouse respects standby and cannot restart a stopped analyst or expand a single run',async t=>{
+  let completions=0;
+  const {app,home}=await setup(t,async(key,input,root,signal)=>{
+    completions++;
+    return new Promise(resolve=>signal.addEventListener('abort',()=>resolve('{"skip":true}')));
+  },{preview:true,grokIncludedOnlyConfirmed:false,continuous:true});
+  const file=path.join(home,'portfolio.json'),config=JSON.parse(fs.readFileSync(file));
+  config.projects[0].scout=true;
+  fs.writeFileSync(file,JSON.stringify(config));
+  app.command({op:'pause',pause:true});
+  const board=app.status();
+  assert.equal(board.runners.find(r=>r.key==='grok').ready,false);
+  app.command({op:'runOne',key:board.preview.next});
+  assert.equal(completions,1);
+  assert.throws(()=>app.command({op:'pause',pause:false}),/stop the current/);
+  app.command({op:'stopOnce'});
+  await turns();
+  app.portfolioTick();
+  assert.equal(app.status().preview.once,undefined);
+  assert.equal(app.paused(),true);
+  assert.equal(completions,1);
+  assert.deepEqual(app.status().cards,[]);
+});
+test('a failed scout needs an explicit recovery and passes only the original brief to a new writer',async t=>{
+  const calls=[];
+  const {app,home}=await setup(t,async(key,prompt)=>{
+    calls.push([key,prompt]);
+    return ['unusable untrusted suggestion',draft,pass][calls.length-1];
+  },{preview:true});
+  const file=path.join(home,'portfolio.json'),config=JSON.parse(fs.readFileSync(file));
+  config.projects[0].scout=true;
+  fs.writeFileSync(file,JSON.stringify(config));
+  app.command({op:'pause',pause:true});
+  const key=app.status().preview.next;
+  app.command({op:'runOne',key});
+  await turns();
+  assert.equal(app.status().portfolio.rows[0].status,'Analysis needs review');
+  assert.throws(()=>app.command({op:'runOne',key}),/saved goal/);
+  assert.equal(calls.length,1);
+  app.command({op:'runOne',key,recover:true});
+  await turns();
+  assert.deepEqual(calls.map(c=>c[0]),['codex','codex','claude']);
+  assert.match(calls[1][1],/Make copy clear Clarify title/);
+  assert.doesNotMatch(calls[1][1],/untrusted suggestion/);
+  assert.equal(app.status().cards[0].status,'review');
+  assert.equal(app.paused(),true);
 });

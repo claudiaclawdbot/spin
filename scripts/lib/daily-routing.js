@@ -17,7 +17,7 @@ function overrides(input={}) {
 function preferences(input={},project={}) {
   const p={...defaults,...overrides(input),...overrides(project)};
   p.handoff=input.handoff===true;
-  p.allowOMP=input.allowOMP===true;
+  p.allowOMP=process.env.SPIN_PREVIEW!=='1'&&input.allowOMP===true;
   return p;
 }
 function kind(text) {
@@ -40,6 +40,7 @@ function validate(team,runners,policy,holds={}) {
   const {writer,reviewer,fallback=''}=team;
   const p=preferences(policy);
   for(const k of [writer,reviewer]){
+    if(k==='omp'&&process.env.SPIN_PREVIEW==='1')throw Error('Choose Codex. It uses OMP when its ChatGPT connection is ready.');
     if(k==='omp'&&!p.allowOMP)throw Error('OMP is off in Agents & limits. Its provider may use an API account.');
     if(!accounts.includes(k)&&k!=='omp'||!runners.some(a=>a.key===k&&a.ready))throw Error('Check agent availability.');
     if(holds[k])throw Error('Account on hold. Check usage under Agents & limits.');
@@ -82,4 +83,12 @@ function portfolioTeam(runners,holds,providers,author){
   const fallback=available.find(k=>k!==writer&&k!==reviewer)||'';
   return {writer,reviewer,fallback};
 }
-module.exports={portfolioProviders,availableSubscriptions,portfolioTeam,accounts,overrides,preferences,kind,recommend,validate,alternate};
+// A harness does not create another account. All usage holds, independence
+// checks and review assignments still refer to Codex, including across retries.
+function transport(runners,runner){
+  const found=runners.find(a=>a.key===runner&&a.ready);
+  if(process.env.SPIN_PREVIEW==='1'&&runner==='codex'&&found?.harness==='omp'&&found.model)
+    return {harness:'omp',model:found.model};
+  return {harness:runner};
+}
+module.exports={transport,portfolioProviders,availableSubscriptions,portfolioTeam,accounts,overrides,preferences,kind,recommend,validate,alternate};

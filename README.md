@@ -1,20 +1,24 @@
 <div align="center">
 
-<img src="docs/assets/spin-cap.svg" width="152" height="152" alt="SPIN Daily propeller cap">
+<img src="docs/assets/spin-cap.svg" width="152" height="152" alt="Whirlhouse propeller cap">
 
-# SPIN Daily
+# Whirlhouse
 
-**One place to plan work across your AI agents.**
+**One home for your AI crew.**
 
 Ask what changed, split a goal into project briefs and review the results together.
 
-**[Explore the interactive example](https://claudiaclawdbot.github.io/spin/#tour)** · **[Get the beta](#get-spin-daily)** · **[What’s new](CHANGELOG.md)**
-
-[![Beta checks](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml/badge.svg?branch=beta%2Forganizational-memory&event=pull_request)](https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml)
-[![CI](https://github.com/claudiaclawdbot/spin/actions/workflows/ci.yml/badge.svg?branch=beta%2Forganizational-memory&event=pull_request)](https://github.com/claudiaclawdbot/spin/pull/4/checks)
-[![MIT License](https://img.shields.io/badge/License-MIT-373940)](LICENSE)
+**[Build the Mac preview](docs/WHIRLHOUSE.md)** · **[Explore the example](docs/index.html)** · **[Previous builds](CHANGELOG.md)**
 
 </div>
+
+## Whirlhouse 6.0 preview
+
+Whirlhouse brings the SPIN Daily inbox, Navigator and the original SPIN terminal workspaces together. Use a dedicated project workspace for interactive tools. Give a scoped assignment to a writer and an independent reviewer for a result you can inspect on a local branch.
+
+Close Daily before opening Whirlhouse. The apps share one queue, one profile lock and the existing pause setting. Split workspaces need the original SPIN app. [Setup and current limits](docs/WHIRLHOUSE.md).
+
+The sections below describe the earlier Daily and SPIN releases, which remain available separately.
 
 ## Daily 5.0 Beta 1
 

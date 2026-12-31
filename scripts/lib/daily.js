@@ -167,7 +167,7 @@ const successText='Follow the requested length and format. Return only the reque
 const live=c=>['queued','running'].includes(c.status);
 const fresh=()=>({schema:1,cards:[],folders:[],jobs:[],missions:[],businesses:[],attempts:[],limit:8,paused:false});
 const lanes={'daily-write':{allowed_job_types:['implementation-worker']},'daily-check':{allowed_job_types:['read-only-worker']}};
-function session({home,org,execute=workers.execute,notify=()=>{}}) {
+function session({home,org,execute=workers.execute,notify=()=>{},preview=process.env.SPIN_PREVIEW==='1'}) {
   fs.mkdirSync(home,{recursive:true,mode:0o700});
   const scratch=path.join(home,'empty');
   fs.mkdirSync(scratch,{mode:0o700,recursive:true});
@@ -175,6 +175,17 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   let state=load(file,fresh()), runners=[], active, stopped=false;
   check(state.schema===1 && Array.isArray(state.cards),'Unsupported profile. Preserve daily.json and check your app version.');
   let registered=projects(org);
+  // A single-use permit lives only in the coordinator, never in the profile.
+  // Paused work cannot acquire it on a timer, on restart or via a card edit.
+  let once, desktop;
+  const single=spec=>!!once&&spec?.key===once.key;
+  const ordered=config=>preview?[...config.projects].sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)):config.projects;
+  const display=(p,config)=>preview&&p.source?config?.projects.find(x=>x.id===p.source&&x.dir===p.dir)?.name||p.name:p.name;
+  function named(){
+    if(!preview)return all();
+    const config=plan();
+    return all().map(p=>({...p,name:display(p,config)}));
+  }
   const all=()=>[...registered,...state.folders.filter(f=>!registered.some(p=>p.dir===f.dir))];
   const find=id=>state.cards.find(c=>c.id===id);
   const used=()=>state.attempts.filter(a=>a.day===day()).length;
@@ -196,7 +207,11 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const watch=snapshot();
     const providerStarts={},today=day();
     for(const a of state.attempts)if(a.day===today)providerStarts[a.runner]=(providerStarts[a.runner]||0)+1;
-    return {portfolio:portfolioRows(),projects:all(),runners,providerStarts,routing:policy(),projectTeams:state.projectTeams||{},holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:displayLimit(),paused:state.paused,
+    const data=portfolioRows();
+    const assignment=preview&&state.paused&&!once&&!active&&!desktop&&!state.cards.some(live)&&data?.enabled?
+      data.rows.find(r=>(r.status==='Planned'||r.status==='Analysis needs review')&&!state.cards.some(c=>c.project==='spin-'+r.project&&!c.pin&&c.status!=='done')):null;
+    return {preview:preview?{next:assignment?.key,once:once?.project,desktop:!!desktop}:undefined,
+      portfolio:data,projects:named(),runners,providerStarts,routing:policy(),projectTeams:state.projectTeams||{},holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:displayLimit(),paused:state.paused,
       navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
       savedTeams:(state.savedTeams||[]).map(({id,lead,items,at})=>({id,...lead,at,count:items.length})),
       cards:state.cards.map(({packet,previousReturns,prior,change,...c})=>{
@@ -250,7 +265,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   }
   async function executiveReview(){
     const config=plan();
-    if(stopped||active||!config?.enabled||config.executiveReview!==true||
+    if(stopped||active||!config?.enabled||config.businessOutcomes===true||config.executiveReview!==true||
       state.paused||state.portfolioPaused||state.cards.some(live)||used()+reserved()>=budget())return;
     const rows=portfolioRows().rows;
     if(!rows.length||rows.some(r=>['Planned','queued','running'].includes(r.status)))return;
@@ -298,10 +313,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     const source=changes.snapshot(p,spec.file);
     if(spec.base!==source.base)throw Error('Review base changed.');
     const controller=new AbortController();
-    active={advisor:true,analyst:true,controller};
+    active={advisor:true,analyst:true,analysisKey:spec.key,controller};
     try{
       for(const runner of team){
-        if(stopped||controller.signal.aborted||state.paused||state.portfolioPaused||used()+reserved()+3>budget())break;
+        if(stopped||controller.signal.aborted||(!single(spec)&&(state.paused||state.portfolioPaused))||used()+reserved()+3>budget())break;
         transaction(()=>{
           state.attempts.push({day:day(),runner,job:'discovery-'+randomUUID()});
           (state.analysis||={})[spec.key]={at:now(),runner,blocked:true};
@@ -309,7 +324,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         notify(status());
         try{
           const raw=await execute(runner,discovery.question(spec.goal,source.text),scratch,controller.signal,modelFor(runner));
-          if(stopped||controller.signal.aborted||state.paused||state.portfolioPaused)break;
+          if(stopped||controller.signal.aborted||(!single(spec)&&(state.paused||state.portfolioPaused)))break;
           changes.verify(p,source);
           const result=discovery.proposal(raw,source.text);
           transaction(()=>{state.analysis[spec.key]={...result,at:now(),runner};});
@@ -322,33 +337,38 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     }finally{
       active=null;
       if(!stopped){report();notify(status());setImmediate(pump);
-        if(state.analysis?.[spec.key])setImmediate(safeTick);
+        if(single(spec)&&!state.analysis?.[spec.key]){once=undefined;notify(status());}
+        else if(state.analysis?.[spec.key])setImmediate(safeTick);
       }
     }
   }
   function portfolioRows(){
     const config=plan();
     if(!config)return;
-    const rows=config.projects.map(spec=>{
+    const rows=ordered(config).map(spec=>{
       const p=registered.find(x=>x.source===spec.id&&x.dir===spec.dir);
       const c=spec.key&&state.cards.find(x=>x.portfolioKey===spec.key);
       const hold=spec.hold||(!p?'Reconnect the registered project.':!p.floorPaused?'Pause the old dispatcher.':p.running?'Existing assignment pending.':'');
       const insight=spec.scout&&state.analysis?.[spec.key];
       const review=c&&current(c);
       const refs=review?state.jobs.filter(j=>j.mission_id===review.id&&j.round===review.round&&j.status==='completed').map(j=>j.id):[];
-      return {project:spec.id,base:spec.base,branch:c?.delivery?.branch,
+      return {project:spec.id,key:preview?spec.key:undefined,base:spec.base,branch:c?.delivery?.branch,
         writer:c?.writer,reviewer:c?.reviewer,rank:spec.score,
         name:spec.name,goal:spec.goal,task:insight?.text||spec.text,file:spec.file,status:c?.delivery?'Branch ready':c?.status||
-          (hold?'Held':insight?.skip?'No change recommended':spec.scout&&active?.analyst?'running':insight?.blocked?'Analysis needs review':'Planned'),
+          (hold?'Held':insight?.skip?'No change recommended':spec.scout&&active?.analyst&&active.analysisKey===spec.key?'running':insight?.blocked?'Analysis needs review':'Planned'),
         detail:c?.reason||hold||c?.delivery?.branch||'',commit:c?.delivery?.commit,card:c?.id,receipts:refs,
         at:c?.updated};
     });
-    const summary=active?.executive?'Preparing the owner brief…':
+    const summary=config.businessOutcomes===true?require('./daily-outcome').summary(home,rows):
+      active?.executive?'Preparing the owner brief…':
       state.executive?.key===digest(executivePacket(rows))?state.executive.text:'';
     const providers=routing.availableSubscriptions(runners,state.holds,routing.portfolioProviders(config));
     const tally={used:used(),limit:displayLimit()};
     const releases=Array.isArray(config.releases)?config.releases.filter(x=>typeof x==='string').slice(0,5):[];
-    return {rows,summary,releases,providers,tally,reviewer:state.executive?.runner,paused:state.paused||state.portfolioPaused||config.enabled!==true,
+    const evidence=config.businessOutcomes===true?require('./daily-outcome').productEvidence(home):[];
+    return {rows,summary,releases,providers,tally,evidence,
+      growth:config.businessOutcomes===true&&fs.existsSync(path.join(home,'Growth','index.html')),
+      reviewer:state.executive?.runner,paused:state.paused||state.portfolioPaused||config.enabled!==true,
       message:config.error||state.portfolioMessage||'',enabled:config.enabled===true};
   }
   function report(){
@@ -360,12 +380,15 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
   }
   function portfolioTick(){
     const config=plan();
-    if(!config||stopped||active)return;
+    if(stopped||active||desktop)return;
+    if(once?.card&&!live(find(once.card)))once=undefined;
+    if(!config){if(once){once=undefined;notify(status());}return;}
     registered=projects(org);
     if(resumePortfolio())return;
     let message='';
-    if(config.enabled===true&&!state.paused&&!state.portfolioPaused&&!state.cards.some(live)){
-      for(const spec of config.projects){
+    if(config.enabled===true&&(once||(!state.paused&&!state.portfolioPaused))&&!state.cards.some(live)){
+      for(const spec of ordered(config)){
+        if(once&&!single(spec))continue;
         if(spec.hold)continue;
         const prior=state.cards.find(c=>c.portfolioKey===spec.key);
         // Only retry a missing verdict, once. Never resubmit a rejected edit.
@@ -378,14 +401,22 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           const insight=spec.scout&&state.analysis?.[spec.key];
           if(spec.scout&&!insight){
             if(used()+reserved()+3>budget()){message='Analysis and review need three available starts.';continue;}
-            if(routing.availableSubscriptions(runners,state.holds,routing.portfolioProviders(config)).length<(config.continuous===true?1:2)){
+            if(routing.availableSubscriptions(runners,state.holds,routing.portfolioProviders(config)).length<(config.continuous===true&&!once?1:2)){
               message='Waiting for independent subscription accounts.';continue;
             }
-            inspectGoal(spec,p).catch(()=>notify({error:'Source changed or unavailable. Refresh the plan.'}));
+            inspectGoal(spec,p).catch(()=>{
+              if(single(spec)){once=undefined; notify(status());}
+              notify({error:'Source changed or unavailable. Refresh the plan.'});
+            });
             break;
           }
-          if(spec.scout&&!insight?.text)continue;
-          const req={project:p.id,file:spec.file,text:insight?.text||spec.text,writer:'codex',reviewer:'claude',stageOnPass:!!spec.insert};
+          // A failed scout can only be recovered from an explicitly confirmed,
+          // pinned plan. Never retry the analyst, use its failed text or
+          // proceed after an intentional skip. Recovery always stops at review.
+          const recovery=single(spec)&&once.recover&&insight?.blocked===true&&!insight.skip;
+          if(spec.scout&&!insight?.text&&!recovery)continue;
+          const objective=recovery?spec.goal+' '+spec.text:insight?.text||spec.text;
+          const req={project:p.id,file:spec.file,text:objective,writer:'codex',reviewer:'claude',stageOnPass:!recovery&&!!spec.insert};
           if(prior){
             portfolio.verify(config,p,prior);
             const brief=packet(prior);
@@ -404,16 +435,19 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
           portfolio.verify(config,p,proposed);
           const brief=packet(proposed);
           checkBudget([brief]);
-          transaction(()=>{
+          const newId=transaction(()=>{
             const {project,text,source,...extra}=proposed;
             const card=capture(text,project,source,extra);
             queue(card,{...req,preview:JSON.stringify(brief)});
+            return card.id;
           });
+          if(single(spec))once.card=newId;
           setImmediate(pump);
           break;
         }catch(e){message=spec.name+' · '+e.message.slice(0,160);}
       }
     }
+    if(once&&!active&&!once.card)once=undefined;
     if(message!==(state.portfolioMessage||''))transaction(()=>{state.portfolioMessage=message;});
     report();
     notify(status());
@@ -796,7 +830,57 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     check(p&&entry.root===digest(p.dir),'Reconnect the original project to use this team.');
     return entry;
   }
+  async function previewAction(r){
+    check(preview&&!stopped,'Open the preview build.');
+    if(r.op==='workspace'){
+      registered=projects(org);
+      const p=projectFor(r.project);
+      check(p&&p.dir,'Choose a connected project.');
+      check(r.engine==='terminal'||['codex','claude','omp'].includes(r.engine)&&
+        !state.holds?.[r.engine==='omp'?'codex':r.engine],'Check the agent and its usage first.');
+      if(r.engine!=='terminal'){
+        check(!active&&!once&&!desktop&&!state.cards.some(live)&&(state.paused||!plan()?.enabled),'Pause the queue before opening an interactive agent.');
+        gate(p.id);
+        check(!p.source||p.floorPaused&&!p.running,'This project is already running.');
+      }
+      return require('./preview-floors').open({id:p.source||p.id,name:display(p,plan()),root:p.dir,engine:r.engine});
+    }
+    if(r.op==='workspaceInfo')return {floors:require('./preview-floors').status(),desktop:require('./preview-desktop').status()};
+    if(r.op==='desktopCheck'){
+      check(state.paused&&!active&&!desktop&&!once&&!state.cards.some(live)&&!state.holds?.codex&&used()<budget(),'Pause the queue and check Codex availability first.');
+      desktop=new AbortController();
+      try{
+        transaction(()=>state.attempts.push({day:day(),runner:'codex',job:'desktop-'+randomUUID()}));
+        return await require('./preview-desktop').inspect({signal:desktop.signal,code:r.code});
+      }finally{desktop=undefined;notify(status());}
+    }
+    throw Error('Unknown action.');
+  }
   function command(r) {
+    if(preview){
+      if(r.op==='cancelDesktop'){desktop?.abort();return true;}
+      if(r.op==='stopOnce'){
+        check(once,'Assignment has finished.');
+        const card=once.card;
+        once=undefined;
+        if(card&&live(find(card)))return command({op:'stop',id:card});
+        if(active?.analyst)active.controller.abort();
+        return status();
+      }
+      if(r.op==='runOne'){
+        registered=projects(org);
+        check(!stopped&&state.paused&&r.key&&r.key===status().preview.next,'The plan changed. Check the next assignment.');
+        const config=plan(),spec=config?.projects.find(p=>p.key===r.key);
+        check(config?.enabled&&spec&&!spec.hold,'Assignment unavailable.');
+        check(routing.availableSubscriptions(runners,state.holds,routing.portfolioProviders(config)).length>=2,'Check two independent subscriptions before running.');
+        const analysis=state.analysis?.[spec.key],recover=!!spec.scout&&analysis?.blocked===true;
+        check(!analysis?.skip&&recover===(r.recover===true),'Review the saved goal before starting.');
+        check(used()+reserved()+(spec.scout&&!analysis?3:2)<=budget(),'Not enough starts left for this assignment.');
+        once={key:r.key,project:spec.id,recover};
+        try{portfolioTick();return status();}catch(error){once=undefined;throw error;}
+      }
+      if(once||desktop)check(!['portfolioPause','pause','run','commitPlan','startChange','requestReport','routing','releaseHold','limit'].includes(r.op),'Finish or stop the current assignment first.');
+    }
     if(r.op==='portfolioPause'){
       if(r.pause!==false&&(active?.executive||active?.analyst))active.controller.abort();
       transaction(()=>{ state.portfolioPaused=r.pause!==false; });
@@ -835,7 +919,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     if (r.op==='owner') return ownerBrief();
     if (r.op==='state') return status();
     if (r.op==='ask') {
-      const result=analyze(value(r.text,24000),all(),r.project);
+      const result=analyze(value(r.text,24000),named(),r.project);
       if(result.items)for(const item of result.items)item.route=recommend({objective:item.text},item.project);
       return result;
     }
@@ -1054,6 +1138,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       return c.id;
     });
     if (r.op==='stop' && active && (active.id===id||find(id)?.subtasks?.includes(active.id))) active.controller.abort();
+    if(preview&&['pause','stop','deliverChange','close'].includes(r.op)){
+      try{report();}catch{notify({error:'Work saved. Could not update the portfolio report.'});}
+    }
+    if(once?.card&&!live(find(once.card)))once=undefined;
     setImmediate(pump);
     return {...status(),selected:id};
   }
@@ -1173,10 +1261,10 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     return true;
   }
   async function pump() {
-    if (stopped || active || state.paused) return;
+    if (stopped || active || desktop || (state.paused&&!once?.card)) return;
     // Keep a mission together. Queue order is set by the owner, not capture time.
     const first=state.missions.find(m=>['delivery','qa'].includes(m.status));
-    if (!first) return;
+    if (!first || (once && first.card!==once.card)) return;
     const id=first.card;
     const controller=new AbortController();
     active={id,controller};
@@ -1212,16 +1300,26 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         }
         delete c.pendingSubscription;
         j.runner=j.role==='delivery'?c.writer:c.reviewer;
+        delete j.model;delete j.harness;
         if(j.runner==='grok')j.model=c.grokModel;
+        if(preview&&j.runner==='codex')Object.assign(j,routing.transport(runners,j.runner));
         j.status='running'; j.started_at=now(); c.status='running';
         state.attempts.push({day:day(),job:j.id,runner:j.runner});
-        log(c,j.role+' · '+j.runner+(j.model?' · '+j.model:'')+' · round '+m.round);
+        log(c,j.role+' · '+j.runner+(j.harness==='omp'?' via OMP':'')+(j.model?' · '+j.model:'')+' · round '+m.round);
         return {provider:j.runner,model:j.model,input:workers.prompt(c,m,j.role),job:j.id};
       });
       notify(status());
       if (!request) return;
       if(find(id).portfolioKey)report();
-      const output=await execute(request.provider,request.input,scratch,controller.signal,request.model);
+      const output=await execute(request.provider,request.input,scratch,controller.signal,request.model,()=>{
+        check(!stopped&&!controller.signal.aborted,'Assignment stopped.');
+        transaction(()=>{
+          const card=find(id),step=job(current(card));
+          check(step.id===request.job&&step.harness==='omp','Stale fallback.');
+          step.harness='codex';delete step.model;
+          log(card,'OMP unavailable · continued with direct Codex');
+        });
+      });
       if (controller.signal.aborted || stopped) return;
       transaction(()=>{
         const c=find(id), m=current(c), j=job(m);
@@ -1233,7 +1331,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
         j.terminal_outcome='org/jobs/'+j.id+'.outcome.json';
         const receipt=path.join(home,j.terminal_outcome);
         fs.mkdirSync(path.dirname(receipt),{recursive:true,mode:0o700});
-        atomic(receipt,{id:j.id,runner:j.runner,model:j.model,completed_at:j.completed_at,verdict,
+        atomic(receipt,{id:j.id,runner:j.runner,harness:j.harness,model:j.model,completed_at:j.completed_at,verdict,
           draft_hash:j.submission.hash,output_hash:createHash('sha256').update(text).digest('hex')});
         j.status='completed';
         missions.advance(state,lanes,now());
@@ -1252,7 +1350,7 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
       // Persist the reviewed edit before touching Git. A separate, create-only
       // ref transaction is safe to recover after an app interruption.
       const c=find(id);
-      if(c.change&&c.stageOnPass&&c.status==='review'&&!state.paused){
+      if(c.change&&c.stageOnPass&&c.status==='review'&&!state.paused&&!once){
         try{
           registered=projects(org);
           transaction(()=>deliverChange(find(id)));
@@ -1318,16 +1416,28 @@ function session({home,org,execute=workers.execute,notify=()=>{}}) {
     }
   }
   function safeTick(){
-    try{portfolioTick();}catch{notify({error:'Check the local portfolio plan and report permissions.'});}
+    try{portfolioTick();}catch{
+      if(once&&!active&&!once.card)once=undefined;
+      notify({error:'Check the local portfolio plan and report permissions.'});
+    }
   }
   return {
-    portfolioTick:safeTick, command, status, advise, close(){ stopped=true; active?.controller.abort(); },
+    paused:()=>state.paused, portfolioTick:safeTick, command, status, advise, previewAction, close(){ stopped=true; active?.controller.abort(); desktop?.abort(); },
     commits:id=>commits(all().find(p=>p.id===id)),
-    async probe(probe=workers.probe) { runners=await probe(scratch); return status(); }
+    async probe(probe=workers.probe) {
+      runners=await probe(scratch);
+      const config=preview&&plan();
+      if(config&&config.grokIncludedOnlyConfirmed!==true){
+        runners=runners.map(a=>a.key==='grok'&&a.ready?
+          {...a,ready:false,linked:true,pro:false,detail:'Standby · additional usage unconfirmed'}:a);
+      }
+      return status();
+    }
   };
 }
 
 function start() {
+  const preview=process.env.SPIN_PREVIEW==='1';
   const support=path.join(os.homedir(),'Library','Application Support');
   const home=process.env.SPIN_DAILY_HOME || path.join(support,'SPIN Daily');
   const org=path.join(support,'SPIN','runtime','org');
@@ -1336,12 +1446,13 @@ function start() {
   process.on('exit',()=>runtime.releaseProcessLock(lock));
   const send=msg=>process.stdout.write(JSON.stringify(msg)+'\n');
   const app=session({home,org,notify:state=>send({state})});
+  if(preview&&app.paused())app.portfolioTick();
   const input=require('node:readline').createInterface({input:process.stdin});
-  const monitor=setInterval(app.portfolioTick,60000);
+  const monitor=setInterval(()=>{if(!app.paused())app.portfolioTick();},60000);
   monitor.unref();
   let checking=false;
   setInterval(async()=>{
-    if(checking||!portfolio.read(home)?.continuous)return;
+    if(checking||app.paused()||!portfolio.read(home)?.continuous)return;
     checking=true;
     try{send({state:await app.probe()});app.portfolioTick();}
     catch{send({error:'Account refresh failed. Retrying in 15 minutes.'});}
@@ -1356,7 +1467,11 @@ function start() {
       check(line.length<200000,'Request too large');
       const r=JSON.parse(line);
       seq=r.seq;
-      const result=r.op==='probe'?await app.probe():r.op==='advise'?await app.advise(r):r.op==='commits'?await app.commits(r.project):app.command(r);
+      const result=r.op==='probe'?await app.probe():
+        r.op==='advise'?await app.advise(r):
+        r.op==='commits'?await app.commits(r.project):
+        preview&&['workspace','workspaceInfo','desktopCheck'].includes(r.op)?await app.previewAction(r):
+        app.command(r);
       send({seq,result});
       if(r.op==="probe")setImmediate(app.portfolioTick);
     } catch (e) { send({seq,error:e.message}); }

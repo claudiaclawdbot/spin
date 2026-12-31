@@ -10,6 +10,7 @@ const run = promisify(execFile);
 const home = os.homedir();
 const apps = '/Applications/';
 const grok=require('./daily-grok');
+const preview=process.env.SPIN_PREVIEW==='1'?require('./preview-omp'):null;
 const executable = file => {
   try { fs.accessSync(file, fs.constants.X_OK); return fs.statSync(file).isFile(); }
   catch { return false; }
@@ -19,7 +20,7 @@ function locate(name, preferred = []) {
 }
 function binaries() {
   return {
-    omp: locate('omp', [path.resolve(__dirname,'../../.spin-beta/node_modules/.bin/omp'),
+    omp: preview?preview.binary():locate('omp', [path.resolve(__dirname,'../../.spin-beta/node_modules/.bin/omp'),
       apps+'SPIN.app/Contents/Resources/bin/omp']),
     codex: locate('codex', [apps+'ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
       apps+'Codex.app/Contents/Resources/codex']),
@@ -49,7 +50,7 @@ function setupPlan(key, files=binaries()) {
     codex:['login'],
     grok:['login'],
     claude:['auth','login','--claudeai'],
-    omp:options.omp.slice(1)
+    omp:preview?preview.login:options.omp.slice(1)
   };
   if (!Object.hasOwn(args,key) || !files[key]) throw Error('Agent unavailable. Recheck the installation in SPIN Daily.');
   return {file:files[key], args:args[key]};
@@ -58,13 +59,14 @@ function setupInTerminal(key) {
   const {file,args}=setupPlan(key);
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'spin-connect-'));
   try {
-    console.log(key==='omp' ? 'In OMP, enter /login to connect a provider and /model to select a model.' :
+    const pinned=key==='omp'&&preview;
+    console.log(pinned?'Connect your ChatGPT subscription to the isolated OMP workspace.':key==='omp' ? 'In OMP, enter /login to connect a provider and /model to select a model.' :
       'Complete sign-in with the provider. Return to SPIN Daily to check the connection.');
-    const env=environment();
+    const env=pinned?preview.environment(file,true):environment();
     if (process.env.TERM) env.TERM=process.env.TERM;
     const child=spawnSync(file,args,{cwd,stdio:'inherit',env});
     if (child.status!==0) throw Error('Setup did not finish. Return to SPIN Daily to recheck or try again.');
-    console.log('Return to SPIN Daily to check your connection.');
+    console.log(preview?'Return to Whirlhouse to check your connection.':'Return to SPIN Daily to check your connection.');
   } finally {
     try { fs.rmdirSync(cwd); } catch { /* A CLI may leave its own files. */ }
   }
@@ -77,6 +79,7 @@ async function probe(cwd,files=binaries()) {
   const entries = await Promise.all(Object.entries(files).map(async ([key,file])=>{
     const result = {key, installed:!!file, ready:false, detail:'Not installed'};
     if (!file) return result;
+    if(preview&&key==='omp')return {...result,...await preview.inspect(file)};
     const read = async (args,auth=false) => {
       // A cold login check can wait for macOS Keychain. A timeout or a CLI
       // warning must never be mistaken for a signed-out account.
@@ -113,6 +116,11 @@ async function probe(cwd,files=binaries()) {
     } catch(e) { result.detail=e.killed?'CLI check timed out':'CLI check failed'; }
     return result;
   }));
+  if(preview){
+    const omp=entries.find(a=>a.key==='omp'&&a.ready);
+    const codex=entries.find(a=>a.key==='codex');
+    if(omp&&codex)Object.assign(codex,{direct:codex.ready,ready:true,harness:'omp',model:omp.model,detail:omp.detail});
+  }
   return entries;
 }
 function prompt(card, mission, role) {
@@ -204,7 +212,23 @@ function failureHint(text,code) {
   return code===0?'The runner returned an empty reply. Check the CLI before retrying.':
     'Runner failed'+(Number.isInteger(code)?' (exit '+code+')':'')+'. Check the CLI and account before retrying.';
 }
-async function execute(provider, input, cwd, signal, model) {
+async function execute(provider,input,cwd,signal,model,onFallback) {
+  if(preview&&provider==='omp')throw Error('Choose the Codex subscription to run OMP.');
+  if(preview&&provider==='codex'&&model){
+    if(signal.aborted)throw Error('Stopped by owner');
+    let session;
+    try{
+      session=await preview.draft(preview.binary(),model);
+      if(signal.aborted)throw Error('Stopped by owner');
+      return await invoke(provider,input,cwd,signal,model,session.file,session);
+    }catch(e){
+      // A model limit is a limit for the entire Codex account. Propagate it
+      // to the subscription handoff logic. Don't replay an ambiguous reply.
+      if(signal.aborted||e.limitRunner||session&&!e.harnessFailure)throw e;
+      await onFallback?.();
+    }finally{session?.cleanup();}
+  }
+  if(signal.aborted)throw Error('Stopped by owner');
   if (provider!=='grok'&&!Object.hasOwn(options,provider)) throw Error('Unknown runner');
   const file=binaries()[provider];
   if (!file) throw Error('Runner is missing. Refresh agent status.');
@@ -215,8 +239,13 @@ async function execute(provider, input, cwd, signal, model) {
   }
   if(signal.aborted) throw Error('Stopped by owner');
   const session=provider==='grok'?grok.invocation(model):null;
+  try{return await invoke(provider,input,cwd,signal,model,file,session);}
+  finally{session?.cleanup();}
+}
+function invoke(provider,input,cwd,signal,model,file,session){
+  const decoder=provider==='codex'&&session?preview.decoder(model,runnerError):null;
   return new Promise((resolve,reject)=>{
-    const env=environment();
+    const env=session?.env||environment();
     const child=spawn(file, session?.args||options[provider], {cwd:session?.cwd||cwd,detached:true,env,stdio:'pipe'});
     let output='', failure, timer, kill;
     const stop = reason => {
@@ -233,24 +262,34 @@ async function execute(provider, input, cwd, signal, model) {
     timer=setTimeout(()=>stop('Timed out after five minutes.'),300000);
     child.stdout.setEncoding('utf8');
     child.stdout.on('data',data=>{
-      if (output.length+data.length>65536) stop('Runner output exceeded the limit.');
+      if(decoder){
+        if(!decoder.push(data))stop('Runner output exceeded the limit.');
+      }else if (output.length+data.length>65536) stop('Runner output exceeded the limit.');
       else output+=data;
     });
     let diagnostic='';
     child.stderr.setEncoding('utf8');
     child.stderr.on('data',chunk=>{ diagnostic=(diagnostic+chunk).slice(-8192); });
     child.stdin.on('error',()=>{});
-    child.once('error',()=>stop('Could not start runner.'));
+    child.once('error',()=>{
+      const launchFailed=!child.pid&&!failure;
+      stop('Could not start runner.');
+      if(decoder&&launchFailed)failure.harnessFailure=true;
+    });
     child.once('close',code=>{
       clearTimeout(timer); clearTimeout(kill);
       signal.removeEventListener('abort',cancel);
       if (failure) return reject(failure);
+      if(decoder){
+        try{return resolve(decoder.finish(code,diagnostic));}
+        catch(e){return reject(e);}
+      }
       if (code || code===null || !output.trim()) return reject(runnerError(provider,diagnostic+'\n'+output,code));
       try { resolve(session?grok.answer(output,model,runnerError):output); }
       catch(e) { reject(e); }
     });
     if (signal.aborted) cancel();
     else child.stdin.end(input);
-  }).finally(()=>session?.cleanup());
+  });
 }
 module.exports={probe,prompt,answer,execute,setupPlan,runnerError};

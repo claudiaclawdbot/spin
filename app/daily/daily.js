@@ -54,6 +54,7 @@ const card=()=>board.cards.find(c=>c.id===selected);
 const needs=c=>['blocked','review'].includes(c.status);
 const underway=c=>['waiting','queued','running'].includes(c.status);
 const active=c=>['queued','running'].includes(c.status);
+const terminals={'Codex terminal':'codex','Claude Code terminal':'claude','OMP terminal':'omp'};
 const resultLabel=c=>c.localEdit?'Local correction':'Returned work';
 function items(key) {
   return board.cards.filter(c=>{
@@ -73,24 +74,25 @@ function tile(p){
   return `<span class="projectIcon" data-tone="${board.projects.indexOf(p)%4}">${esc(p.name[0]?.toUpperCase())}</span>`;
 }
 let projectOpen=false, routeTimer, routeID=0, setupKey='', checking, saving=false;
-const signed=a=>a.ready&&a.key!=='omp';
-const agentAction=a=>!a.installed?'Install':a.linked&&!a.ready||a.detail?.startsWith('CLI check')?'Recheck':a.key==='omp'?'Set up':a.ready?'Account':'Sign in';
+const wh=window.whirlhouse?.({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,getBoard:()=>board,names});
+const signed=a=>a.ready&&(a.key!=='omp'||!!wh);
+const agentAction=a=>!a.installed?'Install':a.linked&&!a.ready||a.detail?.startsWith('CLI check')?'Recheck':a.key==='omp'?(wh?'Connect OMP':'Set up'):a.ready?'Account':'Sign in';
 const usageButton=key=>['claude','codex','grok'].includes(key)?button('service','Check usage '+icon('open'),'accent small','usage-'+key):'';
 const dot=a=>`<i class="dot ${signed(a)?'on':a.installed?(a.key==='omp'?'check':'off'):''}" aria-hidden="true"></i>`;
 function connectionRows(){
   return board.runners.map(a=>`<div class="row agent">${dot(a)}<div class="grow">
     <strong>${names[a.key]}</strong> <small>${esc(a.detail)} ${a.version?' · '+esc(a.version):''} · ${board.providerStarts[a.key]||0} starts</small>
     ${board.holds[a.key]?'<small class="danger">'+esc(board.holds[a.key].message)+'</small>'+button('releaseHold','Allow again after reset','quiet small',a.key):''}</div>
-    ${signed(a)||a.linked?usageButton(a.key):''}${button(a.linked&&!a.ready?'relink':'connect',signed(a)||a.linked?'Sign in again':agentAction(a),'quiet small',a.key)}</div>`).join('')||'<p>Checking installed agents…</p>';
+    ${signed(a)||a.linked?usageButton(a.key):''}${button(a.linked&&!a.ready?'relink':'connect',signed(a)||a.linked?'Sign in again':agentAction(a),'quiet small',a.key)}</div>`).join('')||'<p>Choose Recheck agents to check available accounts.</p>';
 }
 function drawDock(){
   $('agents').innerHTML=board.runners.map(a=>{
-    const status=board.holds[a.key]?'On hold':a.linked&&!a.ready?(a.pro?'Check models':'Check plan'):a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
+    const status=board.holds[a.key]?'On hold':a.linked&&!a.ready?(a.pro?'Check models':'Check plan'):a.key==='omp'&&wh?(a.ready?'Connected':'Connect'):a.key==='omp'&&!board.routing.allowOMP?'Off':signed(a)?(a.key==='grok'?'Linked':'Signed in'):agentAction(a);
     return button(signed(a)||a.linked||board.holds[a.key]||a.key==='omp'&&!board.routing.allowOMP?'settings':'connect',dot(a)+names[a.key]+`<small class="${signed(a)?'connected':'cta'}">${status}</small>`,'',a.key);
-  }).join('')||button('settings','Checking agents…');
+  }).join('')||button(board.paused?'recheck':'settings',board.paused?'Check connected accounts':'Checking agents…');
   const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
   $('queue').innerHTML=button('settings',board.limit===null?board.used+' starts today · No daily cap':`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
-    button('pause',board.paused?'Resume queue':'Pause queue',board.paused?'warn':'quiet');
+    (board.preview?.once?button('wh-stop','Stop assignment','warn'):button('pause',board.paused?'Resume queue':'Pause queue',board.paused?'warn':'quiet'));
   if ($('connections')) $('connections').innerHTML=connectionRows();
 }
 function remaining(){return board.limit===null?Infinity:Math.max(0,board.limit-board.used-board.reserved);}
@@ -109,6 +111,7 @@ function optionsPanel(){
     ${button('setLimit','Save limit','primary')}`}`);
 }
 function setupText(key){
+  if(wh&&key==='omp')return 'Sign in with ChatGPT in the OMP window. Return here to check the connection. Codex will use OMP when available.';
   if(key==='grok')return 'Use the same account as Grok Build when cursor-agent opens your browser. Keep additional usage off. Recheck agents after returning.';
   return key==='omp'?'In OMP, enter /login to connect a provider, then /model to choose a model. Daily can check the CLI but cannot verify which account OMP will use.':
     'Finish '+names[key]+' sign-in in Terminal and your browser. Return here to recheck. Never paste a login code into Daily.';
@@ -157,13 +160,13 @@ function hint(){
       const result=await call('ask',{text,project:to});
       if(token!==routeID)return;
       if(result.mode==='desktop'){
-        $('route').textContent='Ask Navigator to open '+project(result.project).name+' in '+result.app+' · No agent starts';
+        $('route').textContent='Ask or plan to open '+project(result.project).name+' in '+result.app+' · No agent starts';
         $('route').hidden=false;
         return;
       }
       if(result.mode==='answer' || result.items.length>1){
-        $('route').textContent=result.mode==='answer'?'Ask Navigator for a local answer · No agent starts':
-          result.items.length+' tasks detected · Ask Navigator to review separate briefs';
+        $('route').textContent=result.mode==='answer'?'Local answer · No agent starts':
+          result.items.length+' tasks detected · Preview separate briefs';
         $('route').hidden=false;
         return;
       }
@@ -191,7 +194,7 @@ function draw(next) {
   $('projects').innerHTML=board.projects.map(p=>nav(p.id,tile(p)+`<span class="grow ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>`)).join('')||button('folder','＋ Connect folder');
   $('plansButton').textContent=board.savedTeams.length?'My plans · '+board.savedTeams.length+' saved':'My plans';
   const updates=board.navigator.changed;
-  $('bottom').innerHTML=button('navigator',icon('spark')+'<span class="grow">Navigator</span><small>'+(board.navigator.thinking?'Busy':updates||'')+'</small>')+button('settings',icon('agents')+'Agents & limits')+button('spin',icon('open')+'Open SPIN floors');
+  $('bottom').innerHTML=button('navigator',icon('spark')+'<span class="grow">Navigator</span><small>'+(board.navigator.thinking?'Busy':updates||'')+'</small>')+button('settings',icon('agents')+'Agents & limits')+(wh?button('wh-workspaces',icon('open')+'Workspaces','',view):button('spin',icon('open')+'Open SPIN floors'));
   drawList(); drawSide(); drawDock(); hint();
   if(board.portfolio&&$('modal').open&&$('watchVersion')){
     const panel=$('modal').querySelector('section[data-portfolio]');
@@ -201,6 +204,12 @@ function draw(next) {
     $('watchVersion').hidden=false;
 }
 function nextAction(c){
+  if (!c && !board.cards.length) {
+    const connected=board.projects.length>0;
+    return `<div class="stack focus"><h2>${connected?'Try a small task':'Start with one project'}</h2>
+      <p>${connected?'Choose a project and describe one change. Preview the plan to see what each agent will receive.':'Connect a folder or write a note. Saving a note stays on your Mac and uses no AI.'}</p>
+      <div class="row wrap">${connected?button('example','Try an example','primary'):button('folder','Connect a folder','primary')}${button('guide','See how it works','quiet')}</div></div>`;
+  }
   if (!c) {
     const alert=board.projects.find(p=>p.attention);
     const label=alert?esc(alert.name)+' · '+alert.attention+' floor alert'+(alert.attention===1?'':'s'):
@@ -214,7 +223,7 @@ function nextAction(c){
     c.status==='blocked'?['Resolve blocker','select',c.reason]:
     waitingTeam(c)?['View team','groupFor','The project lead is waiting for reviewed specialist reports.']:
     c.status==='waiting'?['Add result','quickReturn','Bring back the reply from '+(c.destination||'your other tool')+' for review.']:
-    active(c)?['View run','select',board.paused?'Queue paused. Resume below to continue.':c.phase==='qa'?'The reviewer is checking the draft.':'Follow this run or stop it.']:
+    active(c)?['View run','select',board.paused&&!board.preview?.once?'Queue paused. Resume below to continue.':c.phase==='qa'?'The reviewer is checking the draft.':'Follow this run or stop it.']:
     ['Delegate…','quickBrief','Check the brief and choose a writer and reviewer.'];
   return `<div class="focus stack">
     <div class="row between"><span class="row accent">${icon('spark')}<b>Navigator</b><span class="ellipsis small">${esc(p?.name||'Inbox')}</span></span>${badge(c)}</div>
@@ -232,24 +241,27 @@ function drawList(){
   rows.sort((a,b)=>(today?rank(a)-rank(b):0)||b.updated.localeCompare(a.updated));
   const first=today&&rows.find(c=>!c.pin||c.status!=='open'||c.star);
   const portfolio=today&&!rows.length&&board.projects.length;
-  const rest=first?rows.filter(c=>c.id!==first.id):rows;
+  // With an owner brief the navigator no longer renders the first card.
+  // Keep that card in the list, including when it is the only pending review.
   const summary=board.portfolio?.summary;
-  $('navigator').innerHTML=today&&summary?`<div class="stack focus">
-    <div class="row between"><b>Owner brief</b>${button('navigator','View evidence','accent small')}</div>
+  const rest=first&&!summary&&!(wh&&board.portfolio?.rows.length)?rows.filter(c=>c.id!==first.id):rows;
+  $('navigator').innerHTML=wh&&today&&board.portfolio?.rows.length?wh.overview():today&&summary?`<div class="stack focus">
+    <div class="row between wrap"><b>Owner brief${board.paused?' · Queue paused':''}</b>${board.portfolio?.growth?button('growth','Growth desk '+icon('open'),'quiet small'):''}${button('navigator','View evidence','accent small')}</div>
     <p class="copy">${esc(summary)}</p></div>`:today?nextAction(first):!q&&p?`<div class="row wrap between">
-    ${button('project',icon('note')+' Project memory'+(p.attention?' · '+p.attention+' floor alerts':''),'quiet')+button('editor','Open in Cursor '+icon('open'),'quiet',p.id)}</div>`:'';
+    ${button('project',icon('note')+' Project memory'+(p.attention?' · '+p.attention+' floor alerts':''),'quiet')+(wh?button('wh-workspaces','Open workspace '+icon('open'),'primary',p.id):button('editor','Open in Cursor '+icon('open'),'quiet',p.id))}</div>`:'';
   if(first?.group && linked(first.group).length>1){
     const linkedCards=linked(first.group);
     $('navigator').insertAdjacentHTML('beforeend',button('group','Plan report · '+linkedCards.length+' tasks · '+linkedCards.filter(needs).length+' need you '+icon('right'),'quiet small progress',first.group));
   }
-  const title=portfolio?'Project overview':q?'Results':today?(rest.length&&rest.every(c=>c.pin)?'Pinned notes':'Up next'):'Work';
+  const decisions=today?rest.filter(needs).length:0;
+  const title=portfolio?'Project overview':q?'Results':decisions?('Needs you ('+decisions+') · Up next'):today?(rest.length&&rest.every(c=>c.pin)?'Pinned notes':'Up next'):'Work';
   $('summary').innerHTML=first&&!rest.length?'':`<div class="row between"><h2>${title}</h2><small>${portfolio?board.projects.length+' connected':rest.length+' item'+(rest.length===1?'':'s')}</small></div>`;
   if (portfolio) {
     $('list').innerHTML=board.projects.map(p=>button('nav',tile(p)+`<span class="grow ellipsis">${esc(p.name)}<small>${p.source?esc(p.source):'Local folder'}</small></span><small>${p.attention?p.attention+' floor alerts':p.running?p.running+' active':'Open project'}</small>${icon('right')}`,'item',p.id)).join('');
     return;
   }
   $('list').innerHTML=rest.map(c=>button('select',`<span class="symbol ${c.status}">${c.star?'★':icon(c.pin?'note':needs(c)?'review':underway(c)?'waiting':c.status==='done'?'done':'inbox')}</span><span class="grow"><span class="title">${esc(c.text)}</span><small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}${c.pin?' · Pinned':''}</small></span>${badge(c)}`,'item '+(c.id===selected?'selected':''),c.id)).join('') ||
-    (first?'':`<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`);
+    (first||today&&!board.cards.length&&!summary?'':`<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`);
 }
 
 function fileActions(c){
@@ -404,7 +416,7 @@ function showPlans(){
   const teams=board.savedTeams.map(t=>`<div class="assignment stack"><small>Saved team · ${esc(project(t.project)?.name||'Disconnected project')} · ${short(t.at)}</small>
     <b class="copy">${esc(t.text)}</b><small>${t.count} specialists and a lead · ${2*(t.count+1)} starts minimum · No starts reserved</small>
     <div class="row wrap">${button('resumeTeam','Review team…','primary small',t.id)+button('discardPrompt','Discard…','quiet small',t.id)}</div></div>`);
-  modal('My plans',teams.concat(items).join('')||'<p>Describe a goal and choose Ask Navigator. Saved plans and their reports will appear here.</p>');
+  modal('My plans',teams.concat(items).join('')||'<p>Describe a goal and choose Ask or plan. Saved plans and their reports will appear here.</p>');
 }
 async function briefing(info,focus=[],question=''){
   const scoped=board.projects.filter(p=>focus.includes(p.id));
@@ -466,13 +478,14 @@ function routingPanel(projectId=''){
     ${local?'<small>The project inherits your workspace limits and backup settings. The advisor runs only when asked.</small>':`
     <label class="fileOption"><input type="checkbox" id="pref-handoff" ${p.handoff?'checked':''}><span>Suggest the other account as backup
     <small>Preselect a one-time switch on a usage limit for two signed-in accounts. You can change it before each start. Failed attempts count.</small></span></label>
-    <label class="fileOption"><input type="checkbox" id="pref-omp" ${p.allowOMP?'checked':''}><span>Allow manual OMP selection & floor reports
-    <small>Uses OMP’s own provider and billing settings. API charges are possible. Never used as a backup.</small></span></label>
-    <div class="box"><b>Computer use</b><p>Navigator prepares a handoff to Grok Build in the editor. You decide what to send and control the screen session.</p></div>
+    ${wh?'<div class="box"><b>One Codex subscription</b><p>Use OMP first when connected. Direct Codex can take over if OMP fails to launch. A usage limit applies to both.</p></div>':`<label class="fileOption"><input type="checkbox" id="pref-omp" ${p.allowOMP?'checked':''}><span>Allow manual OMP selection & floor reports
+    <small>Uses OMP’s own provider and billing settings. API charges are possible. Never used as a backup.</small></span></label>`}
+    <div class="box"><b>Computer use</b><p>Review a handoff before using a connected tool. You decide what to send and control the screen session.</p></div>
     `}
     <div class="row wrap actions">${(local?button('department','Back','quiet',projectId):button('settings','Back','quiet'))+button('saveRouting','Save routing','primary grow',projectId)}</div>`);
 }
 function teamFields(route,i,ready){
+  if(wh&&route.manual)return '<p class="box">Computer use needs an interactive session. Save the task and choose Hand off… to review the brief.</p>';
   if(route.manual)return '<p class="box">Computer use needs a Grok Build handoff. Save this task, then choose Hand off…</p>';
   if(!ready.length)return '';
   const select=(role,title)=>`<label>${title}<select id="${role}-${i}">${route[role]?'':choice('','Select account','')}${ready.map(a=>choice(a.key,names[a.key],route[role])).join('')}</select></label>`;
@@ -606,21 +619,33 @@ function exportText(text){
 }
 
 let watch, adviceRequest, department, transfer;
+function productEvidence(plan,r){
+  const info=plan.evidence?.find(p=>p.id===r.project);
+  if(!info)return '';
+  const health=info.health==='ok'?'Responding':info.health==='check'?'Check site':'Unknown';
+  const checks=info.checks==='passed'?'Passed':info.checks==='check'?'Review needed':'No recent result';
+  const rows=[['Public health',health],['Production checks',checks]];
+  if(info.version)rows.push(['Live Worker',info.version]);
+  if(info.reviews!=null)rows.push(['SPIN pull requests',info.reviews]);
+  return '<dl class="productEvidence">'+rows.map(([key,value])=>'<div><dt>'+esc(key)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
+}
 function portfolioPanel(plan){
   if(!plan)return '';
   const done=plan.rows.filter(r=>r.commit).length;
   const inFlight=plan.rows.some(r=>['queued','running'].includes(r.status));
-  const label=plan.paused?'Paused':inFlight?'Working':plan.rows.some(r=>r.status==='Planned')?'Monitoring':'Review results';
+  const label=board.preview?.once?'Single assignment':plan.paused?'Paused':inFlight?'Working':plan.rows.some(r=>r.status==='Planned')?'Monitoring':'Review results';
   return `<section data-portfolio class="box stack">
     <div class="row between wrap"><b>Development queue · ${label}</b>
-      ${plan.enabled?button('togglePortfolio',plan.paused?'Resume assignments':'Pause new assignments','quiet small'):''}</div>
+      ${plan.enabled&&!board.preview?.once?button('togglePortfolio',plan.paused?'Resume assignments':'Pause new assignments','quiet small'):''}</div>
     <small>${done} local branches ready · Available: ${esc((plan.providers||[]).map(k=>names[k]||k).join(', ')||'checking accounts')} · ${plan.tally?.used||0}${plan.tally?.limit===null?' starts today · No daily cap':'/'+(plan.tally?.limit||0)+' starts'}</small>
     ${(plan.releases||[]).map(r=>'<p class="accent">'+esc(r)+'</p>').join('')}
     ${plan.summary?'<p class="copy">'+esc(plan.summary)+'</p>':''}
     ${plan.message?'<p class="warn">'+esc(plan.message)+'</p>':''}
     ${plan.rows.map(r=>`<div class="overviewRow stack">
       <div class="row between"><b>${esc(r.name)}</b><small>${esc(r.status)}</small></div>
-      <p>${esc(r.task||r.goal)}</p>
+      ${productEvidence(plan,r)}
+      <p>${esc(r.goal||r.task)}</p>
+      ${r.task&&r.goal&&r.task!==r.goal?'<details><summary>Assignment details</summary><p class="copy">'+esc(r.task)+'</p></details>':''}
       ${r.writer?'<small>'+esc(names[r.writer]||r.writer)+' → '+esc(names[r.reviewer]||r.reviewer)+' · independent review</small>':''}
       ${r.detail?'<small class="copy">'+esc(r.detail)+'</small>':''}
       ${r.card?'<div class="row between"><small>'+esc(r.commit?.slice(0,10)||r.file)+' · '+r.receipts.length+' receipts</small>'+button('jump','Inspect','quiet small',r.card)+'</div>':''}
@@ -764,6 +789,7 @@ function fileReview(packet,route,resume){
   if(!reason)bindTeam(0,ready,true,route.author);
 }
 async function action(op,key) {
+  if(wh&&op.startsWith('wh-'))return wh.action(op,key);
   const c=card(),id=c?.id;
   const change=async (verb,fields={})=>{
     const result=await call(verb,{id,...fields});
@@ -772,9 +798,33 @@ async function action(op,key) {
   };
   const copy=async text=>{ if(!await call('copy',{text})) throw Error('Clipboard unavailable.'); toast('Copied to clipboard'); };
   switch(op) {
+    case 'guide':{
+      const ready=(board.runners||[]).filter(a=>signed(a)&&!board.holds[a.key]).map(a=>names[a.key]);
+      if(wh)return modal('How Whirlhouse works',`
+        <div class="focus stack"><b>One project, one goal</b><p>Describe the result you want. Ask or plan splits a larger job into assignments. Check what each agent will receive before starting.</p></div>
+        <h3>Run a team</h3><p>Specialists return their work to a project lead. A reviewer checks the result. Open Navigator for the evidence, the next task and any decisions.</p>
+        <h3>Work alongside an agent</h3><p>Open Workspaces for a project terminal and recent commits side by side. Interactive tools run separately from the queue.</p>
+        <h3>Control the pace</h3><p>Run once handles a single planned assignment while the queue is paused. Resume queue allows new work from your active plan. Local branches still need release review.</p>
+        <div class="row wrap">${button('example','Try an example','primary')}${button('wh-workspaces','Workspaces','quiet')}${button('settings','Agents & limits','quiet')}</div>`);
+      return modal('How Daily works',`
+        <div class="focus stack"><b>${board.paused?'Queue paused':'Queue enabled'} · ${items('review').length} need review</b>
+        <p>${ready.length?'Available accounts: '+esc(ready.join(', ')):board.runners?.length?'No available subscription detected.':'Use Refresh to check connected accounts.'}</p></div>
+        <h3>1. Describe the result</h3><p>Pick a project. Save note keeps the idea on this Mac. Ask or plan answers status questions locally or opens a task preview. An open-folder request can launch Finder or Cursor.</p>
+        <h3>2. Check what gets shared</h3><p>Read the brief and check the selected accounts before sending. A writer drafts the work and a reviewer checks it. A connected portfolio can also run approved tasks automatically when enabled.</p>
+        <h3>3. Review the result</h3><p>Needs you contains decisions and blockers. A finished task can be a draft or a local code change. Check release evidence before telling customers it is live.</p>
+        <details><summary>What can agents access?</summary><p>Daily gives workers selected text or a file snapshot. Desktop work requires a separate handoff. OMP is ${board.routing?.allowOMP?'enabled':'off'} here. An OMP project workspace is separate and can have its own tools and billing.</p></details>
+        <div class="row wrap">${button('example','Try an example','primary')}${button('settings','Agent settings','quiet')}${button('dismiss','Close','quiet')}</div>`);
+    }
+    case 'example':{
+      if($('modal').open)$('modal').close();
+      revealCenter();
+      if(!$('capture').value.trim())$('capture').value='Draft a welcome message for a first-time customer. Keep it under 50 words and give them one clear next step.';
+      $('capture').focus();hint();return;
+    }
     case 'togglePortfolio':
       draw(await call('portfolioPause',{pause:!board.portfolio.paused}));
       return showNavigator();
+    case 'growth':return call('growth');
     case 'navigator':return showNavigator();
     case 'saveLeadNote':
       return modal('Remember lead result',`<p>Use this excerpt in new briefs for ${esc(project(c.project).name)}. This replaces the previous lead note. You can remove it in Brief &amp; delegate.</p>
@@ -1051,7 +1101,7 @@ async function action(op,key) {
       inspect(key);
       return action(({quickReturn:'return',quickBrief:'prepare',quickCopy:'handoff'})[op]);
     case 'refresh':draw(await call('refresh'));await checkAgents();return toast('Projects and agents refreshed');
-    case 'pause':await change('pause',{pause:!board.paused});return toast(board.paused?'Paused after any current step':'Queue resumed');
+    case 'pause':await change('pause',{pause:!board.paused});if(!board.paused)await checkAgents();return toast(board.paused?'Paused after any current step':'Queue resumed');
     case 'settings':return optionsPanel();
     case 'relink':case 'connect':{
       const agent=board.runners.find(a=>a.key===key);
@@ -1076,7 +1126,7 @@ async function action(op,key) {
         return toast('Project routing saved');
       }
       policy.handoff=$('pref-handoff').checked;
-      policy.allowOMP=$('pref-omp').checked;
+      policy.allowOMP=$('pref-omp')?.checked===true;
       draw(await call('routing',{policy}));optionsPanel();return toast('Routing saved. No agents started.');
     }
     case 'releaseHold':
@@ -1114,7 +1164,7 @@ async function action(op,key) {
       const ready=runnerChoices().filter(a=>!(c.subtasks||c.leadId)||signed(a));
       if(op==='handoff'||route.manual){
         modal('Hand off this task',`<div class="copy box">${esc(human(packet))}</div>
-          <label>Destination<select id="destination"><option>ChatGPT</option><option>Claude</option><option>Grok Build</option><option>Cursor</option><option value="Grok">Grok web</option><option>OMP</option></select></label>
+          <label>Destination<select id="destination">${wh&&c.project?'<optgroup label="Project workspace">'+Object.keys(terminals).map(x=>'<option>'+x+'</option>').join('')+'</optgroup>':''}<option>ChatGPT</option><option>Claude</option><option>Grok Build</option><option>Cursor</option><option value="Grok">Grok web</option><option>OMP</option></select></label>
           <p id="handoffHelp"></p>
           ${button('exportBrief','Save brief as Markdown…','quiet')}
           <div class="row wrap">${button('justCopy','Copy only','quiet grow')+button('sendCopy','Copy & track','quiet grow')+button('copyOpen','Copy & open '+icon('open'),'primary grow')}</div>`);
@@ -1122,11 +1172,14 @@ async function action(op,key) {
         dest.onchange=()=>{
           const to=dest.value;
           $('modal').querySelector('[data-act="copyOpen"]').hidden=to==='OMP';
-          $('handoffHelp').textContent=to==='OMP'?'Copy the brief into your OMP session and bring its reply back with Add result.':
+          $('handoffHelp').textContent=Object.hasOwn(terminals,to)?
+            'Open this project in a split workspace. Paste the brief into the agent when ready. This card tracks the handoff. Use Add result to bring back evidence.':
+            to==='OMP'?'Copy the brief into your OMP session and bring its reply back with Add result.':
             'Copy & open launches '+(['Cursor','Grok Build'].includes(to)?(c.project?'the project in '+to:to):to+' in your browser')+' and tracks the handoff. Paste the brief yourself. No message is sent automatically.';
         };
         if (['ChatGPT','Claude','Cursor','Grok Build','Grok','OMP'].includes(c.source)) dest.value=c.source;
-        if(route.manual)dest.value='Grok Build';
+        if(wh&&c.project&&c.source==='OMP')dest.value='OMP terminal';
+        if(route.manual)dest.value=wh&&c.project?'Codex terminal':'Grok Build';
         dest.onchange();return;
       }
       const left=remaining(),minimum=packet.reviewDraft?1:2;
@@ -1143,8 +1196,14 @@ async function action(op,key) {
     case 'justCopy':await copy(human(prepared));return $('modal').close();
     case 'sendCopy':case 'copyOpen': {
       const to=$('destination').value;
+      const terminal=wh&&c.project&&Object.hasOwn(terminals,to);
+      if(terminal){
+        const {packet}=await call('brief',{id});
+        if(JSON.stringify(packet)!==JSON.stringify(prepared))throw Error('The brief changed. Preview it again.');
+        if(op==='copyOpen')await call('workspace',{project:c.project,engine:terminals[to]});
+      }
       await copy(human(prepared));
-      if(op==='copyOpen'&&!await launch(to,project(c.project)))return;
+      if(op==='copyOpen'&&!terminal&&!await launch(to,project(c.project)))return;
       await change('handoff',{to});return toast('Brief copied. Paste it into '+to+'.');
     }
 
@@ -1157,8 +1216,18 @@ async function action(op,key) {
       $('correction').focus();return;
     case 'saveCorrection':return change('correct',{mission:key,text:$('correction').value});
     case 'return':
-      modal('Bring back a result',`<textarea id="returned" rows="10" maxlength="24000" placeholder="Paste the reply, evidence or blockers…"></textarea>${button('saveReturn','Save for review','primary')}`);
+      modal('Bring back a result',`${wh&&c.project&&Object.hasOwn(terminals,c.destination)?'<p>Include what changed, how you checked it and anything still blocked.</p>'+button('includeCommits','Add recent local commits…','quiet small',c.project):''}<textarea id="returned" rows="10" maxlength="24000" placeholder="Paste the reply, evidence or blockers…"></textarea>${button('saveReturn','Save for review','primary')}`);
       $('returned').focus();return;
+    case 'includeCommits':{
+      if(!wh||!key||c?.project!==key||!Object.hasOwn(terminals,c.destination))throw Error('Choose the original task.');
+      const {log,message}=await call('commits',{project:key});
+      if(card()?.id!==id||!$('returned'))return;
+      if(!log.length)throw Error(message);
+      const input=$('returned');
+      const recent='Recent commits on this branch (check which apply)\n'+log.join('\n');
+      if(!input.value.includes(recent))input.value+=[input.value?'\n\n':'',recent].join('');
+      input.focus();return;
+    }
     case 'saveReturn':return change('return',{text:$('returned').value});
     case 'history': {
       const records=await call('history',{id});
@@ -1185,7 +1254,7 @@ $('target').onchange=hint;
 $('capture').oninput=hint;
 $('refresh').innerHTML=icon('refresh');
 document.addEventListener('keydown',e=>{
-  if ($('modal').open || !board) return;
+  if ($('modal').open || !board || wh&&document.querySelector('.wh-cover')) return;
   if(e.metaKey && e.key==='Enter') {revealCenter();$('save').click();e.preventDefault();}
   if(e.metaKey && e.key==='j') {revealCenter();$('ask').click();e.preventDefault();}
   if(e.metaKey && e.key==='k') {revealCenter();$('search').focus();$('search').select();e.preventDefault();}
@@ -1197,14 +1266,16 @@ $('date').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',mo
 $('glass').innerHTML=icon('search');$('import').innerHTML=icon('clip');
 (async()=>{
   draw(await call('state'));
+  if(board.preview&&(!wh||!document.querySelector('[data-act="wh-workspaces"]')))throw Error('Workspace failed to initialize.');
   if (!$('nav').children.length || !$('heading').textContent.includes('Today') || !$('queue').children.length || !$('agents').children.length || !$('detail').hidden) throw Error('Navigator failed to initialize.');
   await call('smoke');
   // Inventory refresh is read-only. The coordinator owns any opted-in plan.
   setInterval(async()=>{
+    if(board.paused||document.hidden)return;
     try {const changed=await call('monitor');if(changed)draw(changed);}
     catch {toast('Could not refresh the local project overview.');}
   },60000);
-  await checkAgents();
+  if(!board.paused)await checkAgents();
 })().catch(e=>toast(e.message));
 
 })();

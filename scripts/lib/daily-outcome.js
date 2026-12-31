@@ -1,0 +1,61 @@
+'use strict';
+// Read a fixed local projection only. No external text, paths or instructions
+// from a metric can become a task or a release permission.
+const fs=require('node:fs');
+const path=require('node:path');
+function readEvidence(home,now){
+  try{
+    const file=path.join(home,'business-outcome.json');
+    const st=fs.lstatSync(file);
+    if(!st.isFile()||st.uid!==process.getuid()||(st.mode&0o077)||st.size>4096)throw Error();
+    const x=JSON.parse(fs.readFileSync(file,'utf8'));
+    const time=Date.parse(x.at);
+    if(x.schema!==1||!Number.isFinite(time)||time>now+60000||now-time>3*3600000)throw Error();
+    return x;
+  }catch{return null;}
+}
+function productEvidence(home,now=Date.now()){
+  const x=readEvidence(home,now);
+  if(!Array.isArray(x?.products))return [];
+  // Display only. No commands, task inputs or URLs from the evidence file.
+  return x.products.slice(0,25).filter(p=>p&&typeof p.id==='string'&&/^[a-z0-9-]{1,48}$/.test(p.id)).map(p=>({
+    id:p.id,
+    health:['ok','check'].includes(p.health)?p.health:'unknown',
+    checks:['passed','check'].includes(p.checks)?p.checks:'unknown',
+    version:typeof p.version==='string'&&/^[a-f0-9]{8}$/.test(p.version)?p.version:null,
+    reviews:Number.isSafeInteger(p.reviews)&&p.reviews>=0?p.reviews:null
+  }));
+}
+function summary(home,rows,now=Date.now()){
+  try{
+    const x=readEvidence(home,now);
+    if(!x)throw Error();
+    const time=Date.parse(x.at);
+    const date=new Date(time).toISOString().slice(0,16).replace('T',' ')+' UTC';
+    const metrics=x.week;
+    const valid=metrics&&['starts','completions','intents','active_paid_records','open_now','refunded_records'].every(k=>
+      Number.isSafeInteger(metrics[k])&&metrics[k]>=0);
+    const current=typeof x.primaryProject==='string'&&rows.find(r=>r.project===x.primaryProject);
+    const base=(current?.name||'Course activity')+' · '+date+'\n';
+    if(!valid)return base+'Business counts unavailable. Restore read-only reporting before making growth decisions.';
+    const m=metrics;
+    let decision;
+    if(x.publicReady!==true)decision='Investigate the public purchase path.';
+    else if(m.open_now)decision='Check support and delivery before acquisition.';
+    else if(m.refunded_records)decision='Review refunds and access before acquisition.';
+    else if(m.active_paid_records)decision='Verify settlement and buyer access before counting revenue.';
+    else if(m.intents)decision='Reconcile checkout attempts with access and payment evidence.';
+    else if(m.completions)decision='Check the handoff from assessment results to checkout.';
+    else if(m.starts){
+      decision='Check where readers pause. Page visits can include repeats.';
+      if(current?.file&&current?.status){
+        decision+=' '+({review:'One proposal awaits independent verification.',done:'Review finished. Measure only after release.',
+          'No change recommended':'No change recommended. Wait for new evidence.',
+          'Analysis needs review':'Analysis blocked. No result yet.',Held:'Review held.',blocked:'Review blocked. No result yet.', 'Branch ready':'Private branch ready. No release verified.'}[current.status]||'A project review is planned or in progress.');
+      }
+    }else decision='Check acquisition and measurement before changing the product.';
+    return base+'7 days · '+m.starts+' visits · '+m.completions+' completions · '+m.intents+' checkout intents · '+m.active_paid_records+' active paid records · '+m.open_now+' open support now\n'+decision+
+      (x.moneyReady===true?'\nPayment checks passed. Verify delivery separately.':'\nPayment readiness unverified. Keep promotion on hold.');
+  }catch{return 'Business evidence unavailable or over three hours old. Check supervision before acting.';}
+}
+module.exports={summary,productEvidence};

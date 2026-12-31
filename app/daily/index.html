@@ -57,6 +57,7 @@ aside .eyebrow{padding-left:11px}
 aside .row button{width:auto;padding:5px;margin:0}
 aside .section{border-color:#ffffff1c;margin-top:10px;padding-top:11px}
 .ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#projects .ellipsis{white-space:normal;overflow-wrap:anywhere;line-height:1.25}
 #projects{flex:1 1 auto;min-height:50px;overflow-y:auto;padding-top:5px}
 .projectIcon{font-size:10px;font-weight:680;display:inline-grid;place-items:center;height:19px;width:19px;border-radius:6px;background:#5995ff36;color:#bad4ff;flex-shrink:0}
 [data-tone="1"]{background:#0ba86c35;color:#83f1c9}
@@ -166,6 +167,10 @@ dialog select{display:block;width:100%;margin:5px 0 0}
 .fileOption input[type="checkbox"]{width:17px;height:17px;flex:none;margin:1px 0;accent-color:var(--blue)}
 .fileOption small{display:block;line-height:1.4;margin-top:3px}
 .overviewRow{padding:13px 0;border-top:1px solid var(--line);gap:7px;overflow-wrap:anywhere}
+.productEvidence{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px 14px;background:var(--soft);padding:12px;margin:0;border-radius:10px}
+.productEvidence dt{font-size:12px;color:#425271}
+.productEvidence dd{font-weight:600;font-size:14px;margin:3px 0 0}
+.overviewRow summary{font-weight:550;color:#2054ca;cursor:pointer}
 .overviewRow b{font-size:15px}
 .overviewRow .accent{font-weight:600}
 .overviewRow small{line-height:1.45}
@@ -204,6 +209,24 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
   #controls kbd{display:none}
 }
 @media(max-height:680px){aside{padding-top:12px}.brand{padding-bottom:10px}aside button{padding:6px 9px}#top{padding:14px 0}.focus{padding:13px}#capture{min-height:65px}}
+.wh-recent{padding:13px 15px 0;color:#3d4f6d;font-size:13px}
+.wh-recent small{display:block;margin-top:3px}
+.wh-recent>.icon{color:#058558}
+.wh-label{display:inline-flex;gap:6px;align-items:center;font-weight:650;color:#214fbd;font-size:13px}
+.wh-brief{display:flex;flex-wrap:wrap;gap:18px;align-items:center;padding:20px 22px;border:1px solid #d2e0ff;border-radius:16px;box-shadow:0 3px 12px #24366305;background:linear-gradient(115deg,#edf3ff,#f3f7ff 64%,#edf8f6);position:relative;overflow:hidden}
+.wh-brief:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:linear-gradient(var(--blue) 42%,var(--green) 42% 65%,var(--yellow) 65% 84%,var(--red) 84%)}
+.wh-brief h2{font-size:21px;letter-spacing:-.6px}
+.wh-brief .stack{gap:7px;flex-basis:340px}
+.wh-brief p{color:#405175;max-width:64ch;font-size:14px}
+.wh-actions{max-width:225px;justify-content:start}
+.wh-layout{display:grid;grid-template-columns:1.5fr 1fr;gap:2px;background:#445475;color:#cad9f9;border-radius:12px;overflow:hidden;font:12px ui-monospace,monospace}
+.wh-layout div{padding:18px 14px;background:var(--ink);min-height:84px}
+.wh-layout b{color:#83f1c9}
+.wh-cover{position:fixed;inset:0;margin:0;width:100vw;max-width:none;height:100vh;max-height:none;border-radius:0;background:var(--paper);padding:20px}
+.wh-cover[open]{display:grid;place-items:center}
+.wh-cover::backdrop{background:white}
+.wh-check{align-items:center;text-align:center;width:min(450px,90vw);gap:18px}
+.wh-check strong{font:600 28px ui-monospace,monospace;letter-spacing:1px}
 </style></head>
 <body>
 <main>
@@ -222,13 +245,13 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
 <button class="quiet" data-act="refresh" aria-label="Refresh" title="Refresh projects and agents" id="refresh"></button>
 </div>
 <div id="composer">
-<textarea id="capture" rows="2" maxlength="24000" aria-label="Capture an idea" placeholder="Ask about your projects or describe what you want done…"></textarea>
+<textarea id="capture" rows="2" maxlength="24000" aria-label="Capture an idea" placeholder="What would you like to change? Try “Make the sign-up instructions clearer.”"></textarea>
 <div class="row" id="controls">
 <select id="target" aria-label="Project"></select>
 <select id="source" aria-label="Source"><option>Idea</option><option>ChatGPT</option><option>Claude</option><option>Grok Build</option><option>Cursor</option><option value="Grok">Grok web</option><option>OMP</option><option>Decision</option><option>File</option></select>
 <button data-act="import" title="Import a text file" aria-label="Import text file" id="import"></button>
-<button class="quiet" data-act="save" id="save">Capture <kbd>⌘ ↵</kbd></button>
-<button class="primary" data-act="ask" id="ask" title="Check status or plan work locally (⌘ J)">Ask Navigator</button>
+<button class="quiet" data-act="save" id="save">Save note <kbd>⌘ ↵</kbd></button>
+<button class="primary" data-act="ask" id="ask" title="Check status or plan work locally (⌘ J)">Ask or plan</button>
 </div>
 <small hidden id="route" role="status"></small>
 </div>
@@ -236,6 +259,7 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
 <button data-act="briefing" data-key="attention">What needs me?</button>
 <button data-act="briefing" data-key="updates">What changed?</button>
 <button data-act="briefing" data-key="overview">What’s next?</button>
+<button data-act="guide">How Daily works</button>
 <button id="plansButton" data-act="plans">My plans</button>
 </div>
 <div id="navigator"></div>

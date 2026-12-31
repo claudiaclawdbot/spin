@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SPIN Daily for Mac | One inbox for your AI agents</title>
-<meta name="description" content="Capture ideas from chats, prepare project briefs and review agent work in one local Mac app. Try the SPIN Daily beta or get the original SPIN workspace.">
+<title>Whirlhouse for Mac | One home for your AI crew</title>
+<meta name="description" content="Capture ideas from chats, prepare project briefs and review agent work in one local Mac app. Plan work with Codex, Claude Code and OMP.">
 <meta name="theme-color" content="#fcfdff">
-<meta property="og:title" content="SPIN Daily for Mac">
-<meta property="og:description" content="Keep your projects separate and your agent work together. Explore a complete handoff in the SPIN Daily beta.">
+<meta property="og:title" content="Whirlhouse for Mac">
+<meta property="og:description" content="Keep your projects separate and your agent work together. Explore a complete handoff in the Whirlhouse preview.">
 <meta property="og:url" content="https://claudiaclawdbot.github.io/spin/">
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://claudiaclawdbot.github.io/spin/">
@@ -176,7 +176,7 @@ footer .links{gap:20px;flex-wrap:wrap}
   .faq summary{font-size:18px}.faq p{padding-right:0}footer.row{flex-direction:column;align-items:flex-start}
 }
 @media(max-width:435px){
-  nav .minor-link{display:none}.hero .btn{min-height:48px;padding:0 18px;font-size:16px}
+  nav .minor-link,nav a[href="#get"]{display:none}.hero .btn{min-height:48px;padding:0 18px;font-size:16px}
   .hero .link{font-size:14px;gap:4px}.actions{gap:16px}.hero .note{font-size:12px}
 }
 @media(max-width:350px){.actions{flex-direction:column}.taskhead b{font-size:10px}.hero h1{font-size:37px}}
@@ -185,22 +185,22 @@ footer .links{gap:20px;flex-wrap:wrap}
 </head>
 <body>
 <header class="wrap row site-nav" id="home">
-  <a class="brand" href="#home"><img src="assets/spin-cap.svg?v=2" alt="" width="46" height="46"><span><b>SPIN</b> Daily</span></a>
+  <a class="brand" href="#home"><img src="assets/spin-cap.svg?v=2" alt="" width="46" height="46"><span><b>Whirlhouse</b></span></a>
   <nav aria-label="Main">
     <a class="optional" href="#tour">How it works</a>
-    <a href="#get">Get SPIN</a>
+    <a href="#get">Get the app</a>
     <a class="minor-link" href="#faq">FAQ</a>
-    <a class="link" href="https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory">GitHub <span aria-hidden="true">↗</span></a>
+    <a class="link" href="https://github.com/claudiaclawdbot/spin/tree/codex/whirlhouse">GitHub <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
 <main>
   <section class="wrap hero" aria-labelledby="hero-title">
     <div>
-      <div class="kicker">SPIN Daily 5.0 Beta 1</div>
-      <h1 id="hero-title">One inbox for<br>your <span>AI agents.</span></h1>
-      <p class="lead">Pick up work from any chat. See which project it belongs to, hand it off, and review the result in one Mac app.</p>
+      <div class="kicker">Whirlhouse 6.0 preview</div>
+      <h1 id="hero-title">One home for<br>your <span>AI crew.</span></h1>
+      <p class="lead">Ask Codex to fix a form. Have Claude review the change. Pick up tomorrow with the code, the feedback and the next decision in one place.</p>
       <div class="actions">
-        <a class="btn" href="#get"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Get the beta</a>
+        <a class="btn" href="#get"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Build the preview</a>
         <a class="link" href="#tour">See how it works <span aria-hidden="true">↓</span></a>
       </div>
       <p class="note">macOS 14.0 or later · Node.js 22+ · Open source</p>
@@ -211,17 +211,17 @@ footer .links{gap:20px;flex-wrap:wrap}
     <div class="row tourhead">
       <h2 id="tour-title">Follow one idea.</h2>
       <div class="tablist" role="group" aria-label="Example workflow">
-        <button class="tab" aria-pressed="true" aria-controls="example" data-step="0">Capture</button>
-        <button class="tab" aria-pressed="false" aria-controls="example" data-step="1">Hand off</button>
+        <button class="tab" aria-pressed="true" aria-controls="example" data-step="0">Plan</button>
+        <button class="tab" aria-pressed="false" aria-controls="example" data-step="1">Delegate</button>
         <button class="tab" aria-pressed="false" aria-controls="example" data-step="2">Review</button>
       </div>
     </div>
     <figure id="example">
-      <div class="screen" aria-label="Illustration of the SPIN Daily window">
-        <div class="titlebar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span>SPIN Daily</div>
+      <div class="screen" aria-label="Illustration of the Whirlhouse window">
+        <div class="titlebar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span>Whirlhouse</div>
         <div class="surface">
           <div class="rail" aria-hidden="true">
-            <div class="brand"><img src="assets/spin-cap.svg?v=2" alt=""><span><b>SPIN</b> Daily</span></div>
+            <div class="brand"><img src="assets/spin-cap.svg?v=2" alt=""><span><b>Whirlhouse</b></span></div>
             <p class="here"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>Today</p>
             <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 13 6 4h12l3 9v7H3zM3 13h5l2 3h4l2-3h5"/></svg>All work</p>
             <p><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3 2 20h20L12 3Zm0 6v4m0 3v.5"/></svg>Needs you</p>
@@ -235,7 +235,7 @@ footer .links{gap:20px;flex-wrap:wrap}
               <div class="row"><strong id="view">Today</strong><span class="find">Search work &nbsp; ⌘ K</span></div>
               <div class="capture">
                 <div id="objective">Add a waitlist to the Atlas Studio homepage. Ask for email only.</div>
-                <div class="taskhead"><b>Atlas Studio</b><b id="action">Capture &nbsp; ⌘ ↵</b></div>
+                <div class="taskhead"><b>Atlas Studio</b><b id="action">Save note &nbsp; ⌘ ↵</b></div>
               </div>
               <div class="panel">
                 <div class="row"><b>✦ Navigator</b><span id="stage" class="tag">Open</span></div>
@@ -252,46 +252,46 @@ footer .links{gap:20px;flex-wrap:wrap}
       </div>
       <figcaption class="caption" aria-live="polite" aria-atomic="true">
         <strong id="count">Example 1 of 3</strong>
-        <span id="explain">As you type, Daily shows the suggested project and pin count. Capture saves the task locally. Delegate opens the brief for your review before an agent starts.</span>
+        <span id="explain">Write down the outcome you want. Save it on your Mac or open the brief to see exactly what your agents will receive.</span>
       </figcaption>
     </figure>
   </section>
   <section class="wrap story section" id="memory">
-    <h2>Project isolation comes first.</h2>
+    <h2>Every project keeps its place.</h2>
     <div>
-      <p>Pin a decision once. Daily includes up to four recent pins from that project when you prepare a brief. The client’s style guide stays with the client. Your other projects keep their own notes.</p>
-      <p>Navigator puts the next decision, blocker or handoff above your task list. Open an item for details. The connection bar stays in reach for sign-in, queue controls and the daily limit.</p>
-      <p>Already using SPIN? Daily reads your project list and can show a selected handoff and its receipts. SPIN for Mac remains the visual command center for OMP agents in separate cmux workspaces. It manages job queues, approvals and provider fallback.</p>
-      <a class="link" href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/ARCHITECTURE.md">Explore the architecture <span aria-hidden="true">↗</span></a>
+      <p>Pin a style guide in one project. Its agents get that context when you prepare a brief. Your next client gets a clean start.</p>
+      <p>Navigator shows what came back, who checked it and where you need to step in. A proposed edit can become a local Git branch without touching your working files.</p>
+      <p>Want to work alongside an agent? With SPIN for Mac installed, open a split workspace with OMP, Codex or Claude Code on one side and recent commits on the other.</p>
+      <a class="link" href="https://github.com/claudiaclawdbot/spin/blob/codex/whirlhouse/docs/ARCHITECTURE.md">Explore the architecture <span aria-hidden="true">↗</span></a>
     </div>
   </section>
   <section class="get" id="get" aria-labelledby="get-title">
     <div class="wrap">
       <div>
-        <div class="kicker">5.0 Beta 1</div>
-        <h2 id="get-title">Get SPIN Daily.</h2>
-        <p>Runs alongside SPIN in its own local profile. Start with the inbox and connect an agent when you’re ready.</p>
-        <a class="btn" href="https://github.com/claudiaclawdbot/spin/actions/workflows/beta-omp.yml?query=branch%3Abeta%2Forganizational-memory" id="builds">Find a Mac build <span aria-hidden="true">↗</span></a>
-        <p class="note">Sign in to GitHub, open a successful run and download <b>SPIN-Daily-macOS</b> under Artifacts. Builds expire after seven days. You can always build from source.</p>
+        <div class="kicker">6.0 preview</div>
+        <h2 id="get-title">Get Whirlhouse.</h2>
+        <p>This preview builds from source. Already using SPIN Daily? Quit Daily first. Whirlhouse opens the same projects, queue and review history.</p>
+        <a class="btn" href="https://github.com/claudiaclawdbot/spin/tree/codex/whirlhouse" id="builds">View source on GitHub <span aria-hidden="true">↗</span></a>
+        <p class="note">Start with a local note. Connect an agent when you’re ready to delegate.</p>
       </div>
       <div>
         <h3>Source and CLI</h3>
-        <p>Daily requires macOS 14.0 or later and Node.js 22 or newer. Building from source also requires Apple’s command line tools.</p>
+        <p>Whirlhouse requires macOS 14.0 or later and Node.js 22 or newer. Building from source also requires Apple’s command line tools.</p>
         <div class="links">
-          <a href="https://github.com/claudiaclawdbot/spin/archive/refs/heads/beta/organizational-memory.zip">Download source ZIP</a>
-          <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/BETA.md#spin-daily-on-mac">Setup guide ↗</a>
+          <a href="https://github.com/claudiaclawdbot/spin/archive/refs/heads/codex/whirlhouse.zip">Download source ZIP</a>
+          <a href="https://github.com/claudiaclawdbot/spin/blob/codex/whirlhouse/docs/WHIRLHOUSE.md">Setup guide ↗</a>
         </div>
         <details class="manual">
           <summary>Build in Terminal</summary>
-          <pre><code id="commands">git clone --single-branch --branch beta/organizational-memory https://github.com/claudiaclawdbot/spin.git spin-daily &amp;&amp;
-cd spin-daily &amp;&amp;
-bash scripts/build-daily.sh --test &amp;&amp;
-open 'dist/SPIN Daily.app'</code></pre>
+          <pre><code id="commands">git clone --single-branch --branch codex/whirlhouse https://github.com/claudiaclawdbot/spin.git whirlhouse &amp;&amp;
+cd whirlhouse &amp;&amp;
+bash scripts/build-daily.sh --whirlhouse --test &amp;&amp;
+open 'dist/Whirlhouse.app'</code></pre>
           <button id="copy" aria-live="polite" hidden><span class="spinner" hidden aria-hidden="true"></span> <span id="copy-label">Copy commands</span></button>
         </details>
         <div class="divider" id="app">
           <h3 class="legacy"><img src="assets/spin-icon.svg" alt="">SPIN for Mac</h3>
-          <p>The original OMP and cmux workspace for Apple silicon. Its installer is separate from Daily.</p>
+          <p>The original OMP and cmux workspace for Apple silicon. Its installer is separate from Whirlhouse.</p>
           <div class="links">
             <a href="https://github.com/claudiaclawdbot/spin/releases/tag/v4.1.0-beta.5">Download 4.1.0 Beta 5</a>
             <a href="https://github.com/claudiaclawdbot/spin/blob/main/docs/INSTALL_MACOS.md">Install guide</a>
@@ -300,14 +300,14 @@ open 'dist/SPIN Daily.app'</code></pre>
         </div>
       </div>
     </div>
-    <div class="wrap" style="display:block;margin-top:36px"><p class="note" style="max-width:none">Both builds are ad-hoc signed and not Apple-notarized. Read the install guide and verify the checksum before opening a download.</p></div>
+    <div class="wrap" style="display:block;margin-top:36px"><p class="note" style="max-width:none">The preview build uses a local ad hoc signature. Apple has not notarized it. Review the source before building.</p></div>
   </section>
   <section class="wrap section faq" id="faq">
     <h2>Before you start.</h2>
     <div>
       <details>
         <summary>How do I connect my agents?</summary>
-        <p>Use your ChatGPT login in Codex or your Claude.ai login in Claude Code. Grok Build routing requires a verified Cursor Pro login and a supported model in cursor-agent. Check extra usage with each provider. OMP requires a separate opt-in and can use an API account.</p>
+        <p>Use your ChatGPT login in Codex or your Claude.ai login in Claude Code. Grok Build routing requires a verified Cursor Pro login and a supported model in cursor-agent. Check extra usage with each provider. Connect OMP separately with ChatGPT. OMP and direct Codex share the same subscription limit.</p>
       </details>
       <details>
         <summary>Can each project have its own team?</summary>
@@ -315,15 +315,15 @@ open 'dist/SPIN Daily.app'</code></pre>
       </details>
       <details>
         <summary>Can I bring in my existing chats?</summary>
-        <p>Paste an excerpt or import a short UTF-8 text file. Daily doesn’t sync your chat history. Copy &amp; open puts the brief on the clipboard and opens ChatGPT, Claude, Grok or Cursor. You paste it and bring the reply back with Add result.</p>
+        <p>Paste an excerpt or import a short UTF-8 text file. Whirlhouse doesn’t sync your chat history. Copy &amp; open puts the brief on the clipboard and opens ChatGPT, Claude, Grok or Cursor. You paste it and bring the reply back with Add result.</p>
       </details>
       <details>
         <summary>What can agents do on their own?</summary>
-        <p>After you start a task, Daily can route a revision and switch accounts once on a usage limit with your approval. Two accounts can propose and review a small file edit. Daily can put it on a local Git branch. You decide what to merge or publish.</p>
+        <p>After you start a task, Whirlhouse can route a revision and switch accounts once on a usage limit with your approval. Two accounts can propose and review a small file edit. Whirlhouse can put it on a local Git branch. You decide what to merge or publish.</p>
       </details>
       <details>
         <summary>Can Navigator control my desktop?</summary>
-        <p>Ask Navigator to open a connected project in Cursor or show it in Finder. These local commands use no agent starts. Other desktop tasks use a manual handoff.</p>
+        <p>Ask Navigator to open a connected project in Cursor or show it in Finder. These local commands use no agent starts. Check access lets Codex read a covered Whirlhouse window. Other screen tasks need an interactive handoff.</p>
       </details>
       <details>
         <summary>How much does Navigator need to see?</summary>
@@ -335,7 +335,7 @@ open 'dist/SPIN Daily.app'</code></pre>
       </details>
       <details>
         <summary>Where does my work live?</summary>
-        <p>Daily saves plain files on your Mac. Keep secrets out of notes. You can inspect the brief before sharing it. A model run sends that material to the providers you configure. Project scoping helps organize context, but it isn’t an operating system sandbox.</p>
+        <p>Whirlhouse saves plain files on your Mac. Keep secrets out of notes. You can inspect the brief before sharing it. A model run sends that material to the providers you configure. Project scoping helps organize context, but it isn’t an operating system sandbox.</p>
       </details>
       <details>
         <summary>What does the original workspace look like?</summary>
@@ -346,12 +346,12 @@ open 'dist/SPIN Daily.app'</code></pre>
   </section>
 </main>
 <footer class="wrap row">
-  <a href="#home" class="brand"><img src="assets/spin-cap.svg?v=2" alt=""><span><b>SPIN</b> Daily</span></a>
+  <a href="#home" class="brand"><img src="assets/spin-cap.svg?v=2" alt=""><span><b>Whirlhouse</b></span></a>
   <div class="links">
-    <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/CHANGELOG.md">What’s new</a>
-    <a href="https://github.com/claudiaclawdbot/spin/blob/beta/organizational-memory/docs/BETA.md">Documentation</a>
+    <a href="https://github.com/claudiaclawdbot/spin/blob/codex/whirlhouse/CHANGELOG.md">What’s new</a>
+    <a href="https://github.com/claudiaclawdbot/spin/blob/codex/whirlhouse/docs/WHIRLHOUSE.md">Documentation</a>
     <a href="https://github.com/claudiaclawdbot/spin/issues">Report an issue</a>
-    <a href="https://github.com/claudiaclawdbot/spin/tree/beta/organizational-memory">GitHub ↗</a>
+    <a href="https://github.com/claudiaclawdbot/spin/tree/codex/whirlhouse">GitHub ↗</a>
   </div>
 </footer>
 <script>
@@ -361,15 +361,15 @@ const steps = [
   Object.fromEntries(fields.map(id => [id,byId(id).textContent])),
   {
     view:'Today',objective:'Use the existing form style. Test keyboard navigation and a small screen.',
-    action:'Copy & open',stage:'Handed off',label:'Add result',
-    next:'Add a waitlist to the Atlas Studio homepage.',detail:'Bring back the reply to review it in this project.',
-    count:'Example 2 of 3',explain:'Preview the brief. Copy & open takes you to Cursor and tracks the handoff. Paste it when ready. Only the selected project’s notes travel with the task.'
+    action:'Start review',stage:'Reviewing',label:'View run',
+    next:'Add a waitlist to the Atlas Studio homepage.',detail:'Codex drafted the change. Claude Code is reviewing it.',
+    count:'Example 2 of 3',explain:'Choose a writer and a different reviewer. Both work from the same project brief. You can inspect the handoff or stop the run.'
   },
   {
-    view:'Today',objective:'Return from Cursor with the updated form and a question for the owner.',
-    action:'Save for review',stage:'Review',label:'Review result',
+    view:'Today',objective:'Check the proposed form before making a local branch.',
+    action:'View proposal',stage:'Review',label:'Review result',
     next:'Add a waitlist to the Atlas Studio homepage.',detail:'The email field is in place. Which confirmation message should new subscribers see?',
-    count:'Example 3 of 3',explain:'Paste the reply into Add result. Navigator brings the question to the top, where you can inspect the work and decide what happens next.'
+    count:'Example 3 of 3',explain:'A question about the confirmation message is waiting. Open the result to see the proposal and review notes before deciding what to keep.'
   }
 ];
 const tabs = document.querySelectorAll('[data-step]');

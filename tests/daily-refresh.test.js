@@ -30,6 +30,10 @@ test('the installed-style bridge can refresh accounts repeatedly without crashin
         assert.equal(probes,1);
         await refresh();
         assert.equal(probes,2);
+        process.stdin.emit('data', Buffer.from(JSON.stringify({op:'pause',pause:true,seq:1})+'\\n'));
+        await new Promise(resolve=>setImmediate(resolve));
+        await refresh();
+        assert.equal(probes,2);
       })().catch(e=>{console.error(e);process.exitCode=1});
     `],{cwd,input:'',encoding:'utf8',timeout:8000,env:{HOME:home,SPIN_DAILY_HOME:home,PATH:process.env.PATH}});
     assert.equal(child.status,0,child.stderr);
