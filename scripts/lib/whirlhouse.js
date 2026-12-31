@@ -6,6 +6,7 @@ const {promisify}=require('node:util'),exec=promisify(require('node:child_proces
 const {tree,verify,digest,sensitive,test}=require('./whirlhouse-tree');
 const now=()=>new Date().toISOString(),busy=j=>['queued','running'].includes(j.status);
 const clean=x=>typeof x==='string'&&!sensitive(x)&&!x.includes('/Users/')?x.replace(/[\x00-\x1f]/g,' ').trim().slice(0,640):'Details withheld. Inspect the private checkout.';
+const decisions=require('./whirlhouse-decisions');
 const modes=['assist','build','manage','operate'];
 const origin=s=>typeof s==='string'&&/^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,}\/$/i.test(s)?s:'';
 const account=k=>k==='omp'?'codex':k;
@@ -47,13 +48,25 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
   });
   function context(){
     const cfg=plan(),privatePlan=objectives(home),reports=report(),tasks=[];
+    const watched=privatePlan.observer===1;
+    const snapshot=watched?decisions.read(home):null;
     for(const p of projects()){
       const anchor=p.source&&cfg?.projects.find(s=>s.id===p.source&&s.dir===p.dir);
       const match=anchor&&privatePlan.projects.find(s=>s.id===anchor.id&&s.dir===p.dir&&s.head===anchor.base);
       const rule=match?{...anchor,site:match.site,build:match.build}:anchor;
       const mode=data().modes[p.id]?.dir===p.dir?data().modes[p.id].mode:'assist';
-      const task=rule?.build,site=origin(rule?.site);
-      const waiting=task?.when&&require('./daily-outcome').funnelSignal(home,p.source)!==task.when;
+      const enrolled=watched&&match&&!anchor.hold&&mode==='operate';
+      const observation=enrolled&&snapshot?.rows.find(r=>r.id===p.source&&r.head===anchor.base);
+      const jobs=data().jobs.filter(j=>j.project===p.id&&j.kind==='build'&&j.ceo);
+      const decision=enrolled?decisions.assessment({row:observation,base:anchor.base,scopes:match.opportunities,
+        jobs,at:snapshot?.at,prior:data().learning,stale:snapshot?.stale}):null;
+      const previous=jobs.find(j=>j.experiment&&j.head===anchor?.base);
+      const experiment=previous?.experiment||decision?.experiment;
+      const task=(experiment&&decisions.brief(experiment.kind,match?.opportunities?.[experiment.kind],anchor.base))||rule?.build;
+      const site=origin(rule?.site);
+      const waiting=task?.when&&(enrolled?
+        !(decision?.decision==='Investigate'&&observation?.path&&observation?.week?.starts>=10&&observation.week.completions===0):
+        require('./daily-outcome').funnelSignal(home,p.source)!==task.when);
       // A real layout failure can originate a single scoped follow-up, with
       // fixed wording. No HTML, URL query or page-supplied text is a prompt.
       const audit=data().jobs.find(j=>j.project===p.id&&j.kind==='site'&&j.status==='ready'&&j.head===rule?.base);
@@ -72,8 +85,11 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
         (p.source&&cfg&&(!rule||!cfg.enabled)?'Check the project registration and portfolio plan.':'')||
         (data().jobs.some(j=>j.project===p.id&&busy(j))?'Work in progress.':'')||
         (mode==='assist'?'Choose Build or higher for local changes.':'');
-      const why=reason||(waiting?'Waiting for fresh evidence of drop-off.':mode==='build'?'Manual builds only.':!goal?rule?'Awaiting a new business objective.':'Set a project direction first.':current?'Already assigned. Review the latest result.':'');
-      tasks.push({p,rule,key,task,mode,reason,row:{project:p.id,mode,goal,site,rank,signal,reason:why,eligible:!why}});
+      const suspended=enrolled&&!current&&['Wait','Protect','Verify','Measure','Delivery','Release review','Review','In progress'].includes(decision.decision);
+      const why=reason||(suspended?decision.next:waiting?'Waiting for fresh evidence of drop-off.':mode==='build'?'Manual builds only.':!goal?rule?'Awaiting a new business objective.':'Set a project direction first.':current?'Already assigned. Review the latest result.':'');
+      const {task:internal,experiment:proposal,...outlook}=decision||{};
+      tasks.push({p,rule,key,task,mode,reason,experiment,row:{project:p.id,mode,goal,site,rank,signal,reason:why,eligible:!why,
+        outlook:decision?outlook:undefined}});
     }
     return tasks.sort((a,b)=>b.row.rank-a.row.rank);
   }
@@ -96,7 +112,7 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
     test(!d.jobs.some(j=>j.project===x.p.id&&busy(j)),'A project assignment is in progress.');
     if(kind==='site')test(x.mode==='operate'&&x.row.site,'Operate mode and an approved site are required.');
     const id=randomUUID(),at=now();
-    const j={id,at,created:at,kind,project:x.p.id,dir:x.p.dir,mode:x.mode,goal:goal.trim(),ceo,
+    const j={id,at,created:at,kind,experiment:ceo?x.experiment:undefined,project:x.p.id,dir:x.p.dir,mode:x.mode,goal:goal.trim(),ceo,
       key:ceo?x.key:digest(JSON.stringify([x.p.id,goal,id])),scope:digest(JSON.stringify(x.rule||{})),
       head:x.rule?.base,base:(ceo&&x.task?.base)||x.rule?.base,status:'queued',stage:'Waiting for a worker',files:[],checks:[],review:'',events:[{at,message:ceo?'Selected by CEO · priority '+x.row.rank:'Requested locally'}]};
     d.jobs.unshift(j);
@@ -158,7 +174,8 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
     if(j.ceo&&x.task?.files)test(snap.files.every(f=>x.task.files.includes(f)),'An edit falls outside the approved project files.');
     test(!resume||snap.hash===j.checkpoint,'Saved changes differ from the reviewed checkpoint.');
     edit(id,{files:snap.files,stage:'Checking changes',hash:snap.hash},snap.files.length+' changed file(s)');
-    const checks=await check(t.cwd,snap.files,j.ceo?x.task?.tests:undefined,signal);
+    const evidence=decisions.validate(j.experiment,snap);
+    const checks=[...evidence,...await check(t.cwd,snap.files,j.ceo?x.task?.tests:undefined,signal)];
     if(signal.aborted)return;
     const reviewer=account(job(id).provider)==='claude'?'codex':'claude';
     edit(id,{checks,checkpoint:snap.hash,reviewer,stage:'Independent review'},'Saved verification results');
@@ -281,7 +298,26 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
       setImmediate(drain);
     }
   }
+  function observe(){
+    if(stopped()||!data().auto||objectives(home).observer!==1)return;
+    const s=decisions.read(home),d=data(),at=Date.now();
+    if((!s||at>=s.due)&&at-(d.requestedAt||0)>=3600000&&context().some(x=>x.row.outlook)){
+      update(next=>{next.requestedAt=at;});
+      decisions.request();
+    }
+    if(!s||s.stale||s.at===data().lastObservation)return;
+    update(next=>{
+      next.lastObservation=s.at;
+      const memory=next.learning||={};
+      for(const j of next.jobs.filter(j=>j.experiment&&j.commit&&j.status==='ready')){
+        const row=s.rows.find(x=>j.project==='spin-'+x.id);
+        const outcome=decisions.projected(j,row,s.at,memory[j.id]);
+        if(outcome)memory[j.id]=outcome;
+      }
+    });
+    notify();
+  }
   return {status,command,has,handles:op=>ops.includes(op),trusted:p=>['manage','operate'].includes(info(p.id)?.mode),
-    tick(){if(data().auto)wave(true);drain();},close(){for(const c of active.values())c.abort();}};
+    tick(){if(data().auto){observe();wave(true);}drain();},close(){for(const c of active.values())c.abort();}};
 }
 module.exports={create};

@@ -66,6 +66,16 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
     return `<div class="box stack"><h3>Project agents</h3><p>${omp?.ready?'OMP is connected to ChatGPT.':codex?.ready?'Direct Codex is available. Connect OMP for its project tools.':'Connect OMP with ChatGPT, or sign in to Codex.'} Codex and OMP share one subscription limit. A different account reviews the work.</p>
       <div class="row wrap">${button('wh-ceo','Project access','quiet small')+button('wh-workspaces','Interactive sessions','quiet small')}</div></div>`;
   }
+  function opportunity(p){
+    const x=p?.outlook;
+    if(!x)return '';
+    const m=x.measurement;
+    const totals=(w,label)=>w?`<div class="wh-counts"><small>${esc(label)}</small>${[['Start visits',w.starts],['Completions',w.completions],['Checkout intents',w.intents]].map(([name,n])=>`<span><b>${esc(String(n))}</b> ${name}</span>`).join('')}</div>`:'';
+    const metrics=m?.after?totals(x.baseline,'Before')+totals(m.after,'After'):totals(x.counts,'7 days');
+    return `<div class="wh-decision"><div class="row wrap"><span class="pill ${x.decision==='Protect'?'blocked':x.decision==='Build'?'running':'done'}">${esc(x.decision)}</span>
+      <span>${esc(x.reason)}</span></div><p>${esc(x.next)}</p>
+      ${metrics}${m?.due?'<small>Compare on '+esc(new Date(m.due).toLocaleDateString())+'</small>':''}</div>`;
+  }
   function ceo(q){
     const b=builder(),all=b.projects,ready=eligible().length,active=count('waiting');
     const tasks=inView(':ceo',q).sort((a,b)=>Number(running(b))-Number(running(a)));
@@ -77,13 +87,14 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
         p.mode==='assist'?'':button('wh-build','Build…','accent small',p.project);
       return `<div class="row wrap wh-project">
         ${projectBadge(p)}<div class="grow"><h3>${projectName(p.project)}</h3>
-          ${p.goal?'<p>'+esc(p.goal)+'</p>':''}
-          ${p.signal?'<small>'+esc(p.signal)+'</small>':''}
-          <small class="${live||p.eligible?'accent':''}">${live?'In progress':p.eligible&&trusted(p.mode)?'Eligible for the next run':esc(p.reason||'Waiting for a new goal')}</small></div>
+          ${p.outlook?opportunity(p):p.goal?'<p>'+esc(p.goal)+'</p>':''}
+          ${!p.outlook&&p.signal?'<small>'+esc(p.signal)+'</small>':''}
+          ${p.outlook&&!live&&!p.eligible?'':'<small class="accent">'+(live?'In progress':p.eligible&&trusted(p.mode)?'Eligible for the next run':esc(p.reason||'Waiting for a new goal'))+'</small>'}</div>
         <div class="row wrap">${p.mode==='operate'&&p.site?button('wh-site','Inspect site','accent small',p.project):''}${cta}${scopeButton(p)}</div>
       </div>`;
     }).join('');
-    const caption=active?active+' active build'+(active===1?'':'s'):ready?ready+' project'+(ready===1?'':'s')+' ready':'Choose what to delegate';
+    const stamp=all.find(p=>p.outlook?.at)?.outlook.at;
+    const caption=active?active+' active build'+(active===1?'':'s'):ready?ready+' project'+(ready===1?'':'s')+' ready':stamp?'Watching for new evidence':'Choose what to delegate';
     return `<section class="wh-brief"><div class="stack grow"><div class="row wrap"><span class="wh-label">${icon('spark')}${b.auto?'Auto on':'Manual dispatch'}</span> <small>${active?ready+' ready · ':''}${all.length} connected</small></div>
        <h2>${caption}</h2><p>${b.auto?'Auto starts new eligible goals while Whirlhouse is open, even with the task queue paused. Turn off Auto to stop new assignments.':
         'Choose Manage or Operate for trusted projects. Review one round or turn on Auto for new goals. Results stay local for review.'}</p>
@@ -94,6 +105,7 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
        ${tasks.length?`<div class="wh-jobs"><h2>${q?'Matching builds':'Build history'}</h2>${tasks.slice(0,5).map(jobLink).join('')}
          ${tasks.length>5?'<details><summary>Show '+(tasks.length-5)+' earlier builds</summary>'+tasks.slice(5).map(jobLink).join('')+'</details>':''}</div>`:''}
        <div class="wh-jobs"><div class="row between"><h2>Projects</h2>${button('navigator','Goals & reports '+icon('right'),'accent small')}</div>
+       ${stamp?'<small>Observed '+esc(new Date(stamp).toLocaleString())+' · A person can trigger several events.</small>':''}
        ${directory?'<div class="wh-directory">'+directory+'</div>':'<p class="empty">'+(q?'No matching projects.':'Connect a project folder to start.')+'</p>'}</div>`;
   }
   function modeDialog(id){
@@ -174,6 +186,7 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
     return `<div class="focus stack">
       <div class="row wrap between"><h3>${projectName(j.project)}</h3>${indicator(j)}</div>
       <div class="copy">${esc(j.goal)}</div><small role="status">${[j.ceo?'CEO assignment':'',agentName(j.provider),esc(j.stage)].filter(Boolean).join(' · ')}</small></div>
+      ${j.experiment?'<div class="box stack"><b>'+esc(j.experiment.metric)+'</b><small>Compare only after a verified release and a complete observation week.</small></div>':''}
       ${j.error?'<div class="box danger copy">'+esc(j.error)+'</div>':''}
       ${j.retryAt&&j.status==='blocked'?'<small>Subscription reset · '+esc(new Date(j.retryAt).toLocaleString())+'</small>':''}
       ${j.summary?'<div class="copy">'+esc(j.summary)+'</div>':''}
@@ -210,6 +223,17 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
   function overview(){
     const board=getBoard(),plan=queue();
     if(!plan?.rows.length)return '';
+    const primary=builder()?.projects.find(p=>p.outlook?.counts);
+    if(primary&&builder().auto&&board.paused&&!board.preview.once){
+      const recent=builder().jobs.find(j=>j.project===primary.project&&j.experiment);
+      return `<section class="wh-brief"><div class="grow stack">
+        <div class="wh-label">${icon('spark')}CEO · ${projectName(primary.project)}</div>
+        <h2>${esc(recent?.experiment.label||primary.outlook.decision)}</h2>
+        ${opportunity(primary)}</div>
+        <div class="stack">${button('wh-ceo','Open CEO '+icon('right'),'primary small')}
+        ${recent?button('wh-job',running(recent)?'View progress':'Review result','quiet small',recent.id):''}
+        ${plan.growth?button('growth','Growth desk '+icon('open'),'accent small'):''}</div></section>`;
+    }
     const current=plan.rows.find(r=>r.project===board.preview.once||['queued','running'].includes(r.status));
     const row=current||next()||plan.rows.find(r=>r.status==='review'||r.status==='blocked');
     const recent=plan.rows.filter(r=>r.card&&r.card!==row?.card&&r.receipts.length&&r.commit)

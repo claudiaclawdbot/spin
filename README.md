@@ -12,9 +12,11 @@ Ask what changed, split a goal into project briefs and review the results togeth
 
 </div>
 
-## Whirlhouse 6.1 preview
+## Whirlhouse 6.2.1 preview
 
 Pick a project and describe the change. The CEO coordinates up to two projects at once. Each worker gets a private checkout, another subscription reviews the patch and you get a local Git branch with the checks and decision attached.
+
+With a private observation service connected, **Today** also shows why the CEO chose a task or decided to wait. Follow the counts from assignment to release review and the first full week after a verified release.
 
 The Mac app includes OMP, Node and a split terminal. Connect your subscriptions in Agents & limits. Quit SPIN Daily before opening Whirlhouse if you use the shared inbox. [Setup, access and current limits](docs/WHIRLHOUSE.md).
 

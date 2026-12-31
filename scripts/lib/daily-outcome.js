@@ -3,7 +3,7 @@
 // from a metric can become a task or a release permission.
 const fs=require('node:fs');
 const path=require('node:path');
-function readEvidence(home,now){
+function oldEvidence(home,now){
   try{
     const file=path.join(home,'business-outcome.json');
     const st=fs.lstatSync(file);
@@ -13,6 +13,17 @@ function readEvidence(home,now){
     if(x.schema!==1||!Number.isFinite(time)||time>now+60000||now-time>3*3600000)throw Error();
     return x;
   }catch{return null;}
+}
+function readEvidence(home,now){
+  const old=oldEvidence(home,now);
+  if(process.env.SPIN_PREVIEW!=='1')return old;
+  const fresh=require('./whirlhouse-decisions').read(home,now);
+  if(!fresh||fresh.stale||old&&Date.parse(old.at)>Date.parse(fresh.at))return old;
+  const primary=fresh.rows.find(r=>r.week);
+  if(!primary)return old;
+  return {schema:1,at:fresh.at,primaryProject:primary.id,week:primary.week,publicReady:primary.path===true,
+    moneyReady:old?.moneyReady===true&&old?.primaryProject===primary.id&&old?.products?.some(p=>p.id===primary.id&&p.version&&p.version===primary.worker?.version),
+    products:fresh.rows.map(r=>({id:r.id,health:r.health,version:r.worker?.version}))};
 }
 function productEvidence(home,now=Date.now()){
   const x=readEvidence(home,now);

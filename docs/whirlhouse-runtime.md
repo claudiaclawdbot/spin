@@ -1,6 +1,6 @@
 # Whirlhouse Mac runtime
 
-Whirlhouse 6.1 carries its own Node process, Oh My Pi executable, project terminal and WebKit helper. The earlier SPIN app, Homebrew, Bun and an npm install are unnecessary for these components. A new user still needs an appropriate provider account. Direct Codex and Claude integrations use their own local clients. Project-specific tools and Git must be available to work on a repository.
+Whirlhouse 6.2.1 carries its own Node process, Oh My Pi executable, project terminal and WebKit helper. The earlier SPIN app, Homebrew, Bun and an npm install are unnecessary for these components. A new user still needs an appropriate provider account. Direct Codex and Claude integrations use their own local clients. Project-specific tools and Git must be available to work on a repository.
 
 ## Build the private preview
 

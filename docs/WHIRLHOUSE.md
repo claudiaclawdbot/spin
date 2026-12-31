@@ -1,4 +1,4 @@
-# Whirlhouse 6.1 for Mac
+# Whirlhouse 6.2.1 for Mac
 
 Use **Today → Build in project** to turn a specific request into a local branch. Use **CEO** to manage work across trusted projects. Use **Workspaces** when you want to drive a terminal yourself.
 
@@ -24,6 +24,14 @@ Choose Manage or Operate only for projects whose tools you trust. Extensions, ho
 **Review run** covers one ranked round. **Auto** checks for new eligible goals while Whirlhouse is open. It can run two projects concurrently, makes one revision after specific reviewer feedback, and can retry a held step after a reported subscription reset. It remembers completed, skipped and rejected objectives. Stop an active job from its details. **Turn off Auto** stops new rounds. The older task queue, interactive terminals and direct website inspections have separate controls.
 
 A personal folder can use a project direction. An enrolled company project uses a private plan with approved scopes, evidence, holds and verified starting commits. No customer database, deployment credentials, background login service or sample company configuration is bundled.
+
+## What made the CEO choose this?
+
+For an enrolled project, open **CEO** to see the evidence, decision and next step. The private controller supplies approved files and target sites. An optional local service supplies public checks and anonymous event counts. These integrations require separate setup. Personal projects still work without them.
+
+With Auto enabled and the app open, the existing coordinator requests a refresh when observations reach six hours old. It makes this decision locally, without spending a model call. Missing or stale counts cannot trigger a funnel assignment. A readiness failure or unresolved support signal takes priority.
+
+A reviewed branch waits for release verification. When the deployed version changes and the observed result matches, Whirlhouse starts a seven-day observation window. Low volume gets up to four separate weekly looks. Counts represent events. They cannot establish unique users, revenue or why an outcome changed. A different follow-up needs an approved, current source version and a supported signal. Turning off Auto stops new requests and automatic assignments.
 
 ## What runs
 
