@@ -196,14 +196,14 @@ footer .links{gap:20px;flex-wrap:wrap}
 <main>
   <section class="wrap hero" aria-labelledby="hero-title">
     <div>
-      <div class="kicker">Whirlhouse 6.0 preview</div>
+      <div class="kicker">Whirlhouse 6.1 preview</div>
       <h1 id="hero-title">One home for<br>your <span>AI crew.</span></h1>
       <p class="lead">Ask Codex to fix a form. Have Claude review the change. Pick up tomorrow with the code, the feedback and the next decision in one place.</p>
       <div class="actions">
         <a class="btn" href="#get"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Build the preview</a>
         <a class="link" href="#tour">See how it works <span aria-hidden="true">↓</span></a>
       </div>
-      <p class="note">macOS 14.0 or later · Node.js 22+ · Open source</p>
+      <p class="note">macOS 14.0 or later · OMP and Node included</p>
     </div>
     <div class="mark"><img src="assets/spin-cap.svg?v=2" alt="Red, yellow and blue propeller cap with a green brim" width="512" height="512" fetchpriority="high"></div>
   </section>
@@ -261,14 +261,14 @@ footer .links{gap:20px;flex-wrap:wrap}
     <div>
       <p>Pin a style guide in one project. Its agents get that context when you prepare a brief. Your next client gets a clean start.</p>
       <p>Navigator shows what came back, who checked it and where you need to step in. A proposed edit can become a local Git branch without touching your working files.</p>
-      <p>Want to work alongside an agent? With SPIN for Mac installed, open a split workspace with OMP, Codex or Claude Code on one side and recent commits on the other.</p>
+      <p>Want to work alongside an agent? Open a built-in split workspace with OMP, Codex or Claude Code on one side and recent commits on the other.</p>
       <a class="link" href="https://github.com/claudiaclawdbot/spin/blob/codex/whirlhouse/docs/ARCHITECTURE.md">Explore the architecture <span aria-hidden="true">↗</span></a>
     </div>
   </section>
   <section class="get" id="get" aria-labelledby="get-title">
     <div class="wrap">
       <div>
-        <div class="kicker">6.0 preview</div>
+        <div class="kicker">6.1 preview</div>
         <h2 id="get-title">Get Whirlhouse.</h2>
         <p>This preview builds from source. Already using SPIN Daily? Quit Daily first. Whirlhouse opens the same projects, queue and review history.</p>
         <a class="btn" href="https://github.com/claudiaclawdbot/spin/tree/codex/whirlhouse" id="builds">View source on GitHub <span aria-hidden="true">↗</span></a>
@@ -276,7 +276,7 @@ footer .links{gap:20px;flex-wrap:wrap}
       </div>
       <div>
         <h3>Source and CLI</h3>
-        <p>Whirlhouse requires macOS 14.0 or later and Node.js 22 or newer. Building from source also requires Apple’s command line tools.</p>
+        <p>Whirlhouse includes OMP, Node and a split terminal. Use macOS 14.0 or later with Git and Apple’s command line tools to build from source.</p>
         <div class="links">
           <a href="https://github.com/claudiaclawdbot/spin/archive/refs/heads/codex/whirlhouse.zip">Download source ZIP</a>
           <a href="https://github.com/claudiaclawdbot/spin/blob/codex/whirlhouse/docs/WHIRLHOUSE.md">Setup guide ↗</a>
@@ -319,7 +319,7 @@ open 'dist/Whirlhouse.app'</code></pre>
       </details>
       <details>
         <summary>What can agents do on their own?</summary>
-        <p>After you start a task, Whirlhouse can route a revision and switch accounts once on a usage limit with your approval. Two accounts can propose and review a small file edit. Whirlhouse can put it on a local Git branch. You decide what to merge or publish.</p>
+        <p>The CEO can assign work to two projects in parallel. Each worker gets a private checkout. Whirlhouse checks the changes and asks a separate subscription to review the diff before creating a local Git branch. You decide what to merge or publish.</p>
       </details>
       <details>
         <summary>Can Navigator control my desktop?</summary>

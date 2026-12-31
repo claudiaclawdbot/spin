@@ -144,7 +144,8 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             if let data = try? JSONSerialization.data(withJSONObject:out) { deliver(data) }
         }
         switch op {
-        case "workspace","workspaceInfo","desktopCheck","cancelDesktop","runOne","stopOnce":
+        case "workspace","workspaceInfo","desktopCheck","cancelDesktop","runOne","stopOnce",
+             "setMode","build","buildDiff","ceoRun","ceoAuto","stopBuild","resumeBuild","inspectSite":
             guard preview && !smoke else { return reply(false,error:"Unavailable in this build.") }
             send(msg)
         case "smoke":
@@ -214,7 +215,7 @@ final class Daily: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNa
             guard !smoke, let text=msg["text"] as? String, !text.isEmpty, text.utf8.count <= 1048576
             else { return reply(false,error:"Cannot export this report.") }
             let panel=NSSavePanel()
-            panel.nameFieldStringValue="SPIN report.md"
+            panel.nameFieldStringValue="\(displayName) report.md"
             panel.canCreateDirectories=true
             panel.beginSheetModal(for:window) { response in
                 guard response == .OK, let url=panel.url else { return reply(false) }

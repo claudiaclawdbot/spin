@@ -177,7 +177,7 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
   let registered=projects(org);
   // A single-use permit lives only in the coordinator, never in the profile.
   // Paused work cannot acquire it on a timer, on restart or via a card edit.
-  let once, desktop;
+  let once, desktop, builder;
   const single=spec=>!!once&&spec?.key===once.key;
   const ordered=config=>preview?[...config.projects].sort((a,b)=>(Number(b.score)||0)-(Number(a.score)||0)):config.projects;
   const display=(p,config)=>preview&&p.source?config?.projects.find(x=>x.id===p.source&&x.dir===p.dir)?.name||p.name:p.name;
@@ -210,7 +210,7 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
     const data=portfolioRows();
     const assignment=preview&&state.paused&&!once&&!active&&!desktop&&!state.cards.some(live)&&data?.enabled?
       data.rows.find(r=>(r.status==='Planned'||r.status==='Analysis needs review')&&!state.cards.some(c=>c.project==='spin-'+r.project&&!c.pin&&c.status!=='done')):null;
-    return {preview:preview?{next:assignment?.key,once:once?.project,desktop:!!desktop}:undefined,
+    return {builder:builder?.status(),preview:preview?{next:assignment?.key,once:once?.project,desktop:!!desktop}:undefined,
       portfolio:data,projects:named(),runners,providerStarts,routing:policy(),projectTeams:state.projectTeams||{},holds:state.holds||{},lastTeam:state.lastTeam,used:used(),reserved:reserved(),limit:displayLimit(),paused:state.paused,
       navigator:{changed:watch.changed,version:watch.version,thinking:!!active?.advisor},
       savedTeams:(state.savedTeams||[]).map(({id,lead,items,at})=>({id,...lead,at,count:items.length})),
@@ -374,13 +374,18 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
   function report(){
     const data=portfolioRows();
     if(!data)return;
+    if(builder){
+      const b=builder.status();
+      data.builder={auto:b.auto,projects:b.projects.map(({project,mode,rank,eligible})=>({project,mode,rank,eligible})),
+        jobs:b.jobs.slice(0,40).map(({id,project,kind,stage,status,provider,reviewer,commit,branch,at})=>({id,project,kind,stage,status,provider,reviewer,commit,branch,at}))};
+    }
     const file=path.join(home,'portfolio-report.json');
     const prior=load(file,{});
     if(JSON.stringify(prior.portfolio)!==JSON.stringify(data))atomic(file,{at:now(),portfolio:data});
   }
   function portfolioTick(){
     const config=plan();
-    if(stopped||active||desktop)return;
+    if(stopped||active||desktop||builder?.has())return;
     if(once?.card&&!live(find(once.card)))once=undefined;
     if(!config){if(once){once=undefined;notify(status());}return;}
     registered=projects(org);
@@ -839,15 +844,15 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
       check(r.engine==='terminal'||['codex','claude','omp'].includes(r.engine)&&
         !state.holds?.[r.engine==='omp'?'codex':r.engine],'Check the agent and its usage first.');
       if(r.engine!=='terminal'){
-        check(!active&&!once&&!desktop&&!state.cards.some(live)&&(state.paused||!plan()?.enabled),'Pause the queue before opening an interactive agent.');
+        check(!builder?.has()&&!active&&!once&&!desktop&&!state.cards.some(live)&&(state.paused||!plan()?.enabled),'Pause the queue before opening an interactive agent.');
         gate(p.id);
         check(!p.source||p.floorPaused&&!p.running,'This project is already running.');
       }
-      return require('./preview-floors').open({id:p.source||p.id,name:display(p,plan()),root:p.dir,engine:r.engine});
+      return require('./preview-floors').open({id:p.source||p.id,name:display(p,plan()),root:p.dir,engine:r.engine,trusted:builder.trusted(p)});
     }
     if(r.op==='workspaceInfo')return {floors:require('./preview-floors').status(),desktop:require('./preview-desktop').status()};
     if(r.op==='desktopCheck'){
-      check(state.paused&&!active&&!desktop&&!once&&!state.cards.some(live)&&!state.holds?.codex&&used()<budget(),'Pause the queue and check Codex availability first.');
+      check(state.paused&&!builder?.has()&&!active&&!desktop&&!once&&!state.cards.some(live)&&!state.holds?.codex&&used()<budget(),'Pause the queue and check Codex availability first.');
       desktop=new AbortController();
       try{
         transaction(()=>state.attempts.push({day:day(),runner:'codex',job:'desktop-'+randomUUID()}));
@@ -858,6 +863,14 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
   }
   function command(r) {
     if(preview){
+      if(builder.handles(r.op)){
+        const result=builder.command(r);
+        if(r.op==='buildDiff')return result;
+        report();
+        return status();
+      }
+      if(builder.has()&&['runOne','run','requestReport','startChange','commitPlan','limit','routing','releaseHold'].includes(r.op))
+        throw Error('Finish or stop the active builds first.');
       if(r.op==='cancelDesktop'){desktop?.abort();return true;}
       if(r.op==='stopOnce'){
         check(once,'Assignment has finished.');
@@ -1261,7 +1274,7 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
     return true;
   }
   async function pump() {
-    if (stopped || active || desktop || (state.paused&&!once?.card)) return;
+    if (stopped || active || desktop || builder?.has() || (state.paused&&!once?.card)) return;
     // Keep a mission together. Queue order is set by the owner, not capture time.
     const first=state.missions.find(m=>['delivery','qa'].includes(m.status));
     if (!first || (once && first.card!==once.card)) return;
@@ -1415,6 +1428,27 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
       if(!stopped){notify(status());setImmediate(pump);}
     }
   }
+  if(preview)builder=require('./whirlhouse').create({
+    home,get:()=>state,change:transaction,projects:named,plan,report:portfolioRows,
+    runners:()=>runners,stopped:()=>stopped,refresh:()=>{registered=projects(org);},
+    blocked:()=>!!(active||desktop||once||state.cards.some(live)),
+    record:(id,k)=>{
+      check(used()+reserved()<budget(),'Check available starts under Agents & limits.');
+      state.attempts.push({day:day(),runner:k,job:'build-'+id});
+    },hold,notify:()=>{if(!stopped){notify(status());try{report();}catch{notify({error:'Check local report permissions.'});}}},
+    review:(key,input,signal)=>execute(key,input,scratch,signal,modelFor(key))
+  });
+  function builderTick(){
+    if(!builder||stopped)return;
+    try{
+      const due=state.builder?.auto&&state.builder.jobs.some(j=>j.status==='blocked'&&j.retryAt&&Date.parse(j.retryAt)<=Date.now());
+      if(due&&plan()?.continuous===true){
+        const expired=Object.entries(state.holds||{}).filter(([k,h])=>h.retryAt&&Date.parse(h.retryAt)<=Date.now()&&runners.some(r=>r.ready&&r.key===k));
+        if(expired.length)transaction(()=>{for(const [key] of expired)delete state.holds[key];});
+      }
+      builder.tick();
+    }catch{notify({error:'Check project access and approved goals.'});}
+  }
   function safeTick(){
     try{portfolioTick();}catch{
       if(once&&!active&&!once.card)once=undefined;
@@ -1422,7 +1456,7 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
     }
   }
   return {
-    paused:()=>state.paused, portfolioTick:safeTick, command, status, advise, previewAction, close(){ stopped=true; active?.controller.abort(); desktop?.abort(); },
+    paused:()=>state.paused, builderTick, portfolioTick:safeTick, command, status, advise, previewAction, close(){ stopped=true; builder?.close(); active?.controller.abort(); desktop?.abort(); },
     commits:id=>commits(all().find(p=>p.id===id)),
     async probe(probe=workers.probe) {
       runners=await probe(scratch);
@@ -1448,7 +1482,7 @@ function start() {
   const app=session({home,org,notify:state=>send({state})});
   if(preview&&app.paused())app.portfolioTick();
   const input=require('node:readline').createInterface({input:process.stdin});
-  const monitor=setInterval(()=>{if(!app.paused())app.portfolioTick();},60000);
+  const monitor=setInterval(()=>{app.builderTick();if(!app.paused())app.portfolioTick();},60000);
   monitor.unref();
   let checking=false;
   setInterval(async()=>{
@@ -1473,7 +1507,7 @@ function start() {
         preview&&['workspace','workspaceInfo','desktopCheck'].includes(r.op)?await app.previewAction(r):
         app.command(r);
       send({seq,result});
-      if(r.op==="probe")setImmediate(app.portfolioTick);
+      if(r.op==="probe"){setImmediate(app.builderTick);setImmediate(app.portfolioTick);}
     } catch (e) { send({seq,error:e.message}); }
   });
 }

@@ -1,0 +1,23 @@
+{
+  "omp": {
+    "version": "19.9.1",
+    "arm64": "a4653c878286426d75613f17f7892c5012c99b59ff10eed4fb3712443b6a0a7f",
+    "x64": "bf664885052c0990e4ef745e8f2a754915c9f39a47ed46c7bff77cbc8f2b50b3",
+    "license": "16c45f9d667442781f03fa198914cc39abcaa48ec5ed8f644643e554ca2fbf63"
+  },
+  "node": {
+    "version": "24.24.0",
+    "arm64": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+    "x64": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272"
+  },
+  "cmux": {
+    "version": "0.65.2.2",
+    "arm64": "8773e44616fa4e2f0b22f3e6efb9a262817682027dc67b44dc61a3bb23107825",
+    "x64": "839ad9f0fc5450ab271f1ed7580e24a45484add18bb3a1710bbf0c109eb4b26d",
+    "license": "ad00ebb34f48e86a71b087584ffa6540d58f6468eeccf85c113d7b6d580a7bb9"
+  },
+  "typescript": {
+    "version": "5.9.3",
+    "sha256": "10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3"
+  }
+}

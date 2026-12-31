@@ -17,7 +17,7 @@ function readEvidence(home,now){
 function productEvidence(home,now=Date.now()){
   const x=readEvidence(home,now);
   if(!Array.isArray(x?.products))return [];
-  // Display only. No commands, task inputs or URLs from the evidence file.
+  // Return bounded ranking signals. Never copy commands, prompts or URLs.
   return x.products.slice(0,25).filter(p=>p&&typeof p.id==='string'&&/^[a-z0-9-]{1,48}$/.test(p.id)).map(p=>({
     id:p.id,
     health:['ok','check'].includes(p.health)?p.health:'unknown',
@@ -58,4 +58,15 @@ function summary(home,rows,now=Date.now()){
       (x.moneyReady===true?'\nPayment checks passed. Verify delivery separately.':'\nPayment readiness unverified. Keep promotion on hold.');
   }catch{return 'Business evidence unavailable or over three hours old. Check supervision before acting.';}
 }
-module.exports={summary,productEvidence};
+// Only a locally approved, fixed objective can opt into these conditions.
+// Missing or stale evidence waits. Never send counts to a model.
+function funnelSignal(home,project,now=Date.now()){
+  const x=readEvidence(home,now),w=x?.week;
+  if(!x||x.primaryProject!==project||!w||x.publicReady!==true||
+     !['starts','completions','intents','open_now','refunded_records'].every(k=>Number.isSafeInteger(w[k])&&w[k]>=0)||
+     w.open_now||w.refunded_records)return '';
+  if(w.starts>=10&&!w.completions)return 'starts-without-completion';
+  if(w.completions>=5&&!w.intents)return 'completions-without-intent';
+  return '';
+}
+module.exports={summary,productEvidence,funnelSignal};

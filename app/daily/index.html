@@ -227,6 +227,50 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
 .wh-cover::backdrop{background:white}
 .wh-check{align-items:center;text-align:center;width:min(450px,90vw);gap:18px}
 .wh-check strong{font:600 28px ui-monospace,monospace;letter-spacing:1px}
+#controls:has(#build:not([hidden])) #ask{background:var(--soft);color:#204fb8}
+#controls:has(#build:not([hidden])) #ask:hover{background:#dbe8ff}
+#controls:has(#build:not([hidden])) #save{padding-inline:9px}
+@container(max-width:780px){
+  #controls:has(#build:not([hidden])) kbd{display:none}
+  #controls:has(#build:not([hidden])) button{padding-inline:8px}
+  #controls:has(#build:not([hidden])) select{max-width:22%}
+}
+@container(max-width:690px){
+  #controls:has(#build:not([hidden])) #save{margin-left:0}
+  #controls:has(#build:not([hidden])) select{flex:1;max-width:none}
+  #controls:has(#build:not([hidden])){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  #controls:has(#build:not([hidden])) #import{justify-self:start}
+}
+.wh-access{background:white;border:1px solid var(--line);padding:10px 14px;border-radius:12px;margin-top:10px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.wh-access .grow{flex-basis:170px}
+.wh-jobs{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:18px}
+.wh-jobs h2{font-size:16px}
+.wh-jobs summary{cursor:pointer;color:#2054ca;font-size:13px;font-weight:550}
+.wh-jobs details button{margin-top:8px}
+.wh-jobs .projectIcon{width:31px;height:31px;border-radius:9px;color:#2558ba;background:#e8f0ff;font-size:13px}
+.wh-jobs .projectIcon[data-tone="1"]{color:#006443;background:#dcf8ed}
+.wh-jobs .projectIcon[data-tone="2"]{color:#815b09;background:#fff2bf}
+.wh-jobs .projectIcon[data-tone="3"]{color:#a22b3b;background:#ffe6ea}
+.wh-directory{background:white;border:1px solid var(--line);border-radius:13px}
+.wh-project{padding:15px;align-items:flex-start}
+.wh-project+.wh-project{border-top:1px solid var(--line)}
+.wh-project .grow{flex-basis:224px;overflow-wrap:anywhere}
+.wh-project p{margin:3px 0;max-width:77ch}
+.wh-item small,.wh-item .title{overflow-wrap:anywhere}
+.wh-item .title{-webkit-line-clamp:1}
+#wh-modes{display:grid;gap:8px;padding:0;border:none;min-width:0;margin:0}
+#wh-modes legend{margin-bottom:6px}
+.wh-option{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:11px;padding:11px 14px;cursor:pointer}
+.wh-option:has(input:checked){background:var(--soft);border-color:#83a8ff}
+.wh-option input{flex:none;width:16px;height:16px;accent-color:var(--blue);margin:2px 0}
+.wh-option small:last-child{display:block;margin-top:2px}
+#wh-brief{gap:8px}
+#wh-job,.wh-project,.wh-brief,#wh-trust{overflow-wrap:anywhere}
+#wh-build-goal{font-size:14px;margin-top:5px;display:block}
+.wh-events{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
+.wh-events li{display:flex;align-items:baseline;gap:14px;font-size:13px;padding:7px 0;border-top:1px solid var(--line)}
+.wh-events time{white-space:nowrap;color:var(--muted);font-size:11px}
+.wh-diff{max-height:55vh;white-space:pre}
 </style></head>
 <body>
 <main>
@@ -252,6 +296,7 @@ dialog .agent{border-top:1px solid var(--line);padding:9px 0}
 <button data-act="import" title="Import a text file" aria-label="Import text file" id="import"></button>
 <button class="quiet" data-act="save" id="save">Save note <kbd>⌘ ↵</kbd></button>
 <button class="primary" data-act="ask" id="ask" title="Check status or plan work locally (⌘ J)">Ask or plan</button>
+<button class="primary" data-act="wh-build" id="build" hidden>Build in project</button>
 </div>
 <small hidden id="route" role="status"></small>
 </div>

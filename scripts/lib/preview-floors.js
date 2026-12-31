@@ -1,6 +1,5 @@
 'use strict';
-// The outer SPIN launcher starts its own dispatcher and seeds the legacy runtime.
-// Launch only its inner cmux, with no restored sessions and a separate socket.
+// Use only Whirlhouse's own terminal, with a separate socket and no session restore.
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
@@ -11,7 +10,10 @@ const {setTimeout:delay}=require('node:timers/promises');
 const exec=promisify(execFile);
 const workers=require('./daily-workers');
 const home=os.homedir();
-const socketDir=path.join(home,'.local/state/spin-preview');
+// Darwin's sockaddr_un.sun_path has room for 103 bytes plus a NUL.
+const standardSocket=path.join(home,'.local/state/whirlhouse/cmux.sock');
+const socketDir=Buffer.byteLength(standardSocket)<=103?path.dirname(standardSocket):
+  path.join('/private/tmp','whirlhouse-'+process.getuid()+'-'+createHash('sha256').update(home).digest('hex').slice(0,12));
 const socket=path.join(socketDir,'cmux.sock');
 const engines={terminal:'Terminal',omp:'OMP',codex:'Codex',claude:'Claude'};
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -25,11 +27,9 @@ function executable(file){
   catch{return false;}
 }
 function installation(){
-  for(const base of ['/Applications',path.join(home,'Applications')]){
-    const res=path.join(base,'SPIN.app/Contents/Resources');
-    const app=path.join(res,'SPIN.app'),cli=path.join(res,'bin/cmux');
-    if(executable(cli)&&executable(path.join(app,'Contents/MacOS/SPIN')))return {app,cli};
-  }
+  const app=path.resolve(__dirname,'../../../Helpers/Whirlhouse Terminal.app');
+  const cli=path.join(app,'Contents/Resources/bin/cmux');
+  if(executable(cli)&&executable(path.join(app,'Contents/MacOS/cmux')))return {app,cli};
 }
 function binary(engine){
   return engine==='omp'?require('./preview-omp').binary():workers.setupPlan(engine).file;
@@ -41,7 +41,7 @@ function status(){
     catch{return false;}
   }):[]};
 }
-function validProject({id,name,root,engine='terminal'}){
+function validProject({id,name,root,engine='terminal',trusted=false}){
   check(typeof id==='string'&&/^[a-z0-9][\w.:-]{0,70}$/i.test(id),'Choose a registered project.');
   check(Object.hasOwn(engines,engine)&&typeof engine==='string','Choose a supported terminal.');
   check(typeof root==='string'&&path.isAbsolute(root)&&root!=='/'&&root!==home&&!/[\x00-\x1f\x7f]/.test(root),
@@ -50,11 +50,14 @@ function validProject({id,name,root,engine='terminal'}){
   try {safe=fs.realpathSync(root)===root&&fs.statSync(root).isDirectory();} catch {}
   check(safe,'Reconnect the project folder. It moved or contains a link.');
   const label=(typeof name==='string'?name:'').replace(/[\p{C}]/gu,' ').trim().slice(0,64)||id;
-  return {title:label+' · '+engines[engine],root,engine,
-    description:'Whirlhouse • '+id+' • '+engines[engine]+' • '+digest(root).slice(0,12)};
+  // A lower-trust project must never reuse an existing elevated session.
+  const projectTrusted=engine==='omp'&&trusted===true;
+  const title=engines[engine]+(projectTrusted?' · Trusted':'');
+  return {title:label+' · '+title,root,engine,trusted:projectTrusted,
+    description:'Whirlhouse • '+id+' • '+title+' • '+digest(root).slice(0,12)};
 }
 function transport({app,cli}){
-  const env={...baseEnv(),CMUX_QUIET:'1'};
+  const env={...baseEnv(),CMUX_QUIET:'1',CMUX_CLI_SENTRY_DISABLED:'1'};
   const settings={CMUX_SOCKET_PATH:socket, CMUX_ALLOW_SOCKET_OVERRIDE:'1', CMUX_SOCKET_ENABLE:'1',
     CMUX_SOCKET_MODE:'automation', CMUX_DISABLE_SESSION_RESTORE:'1', CMUX_BUNDLED_CLI_PATH:cli};
   const command=(file,args)=>exec(file,args,{env,timeout:5000,maxBuffer:1024*1024,cwd:home});
@@ -85,7 +88,7 @@ function transport({app,cli}){
           try {await request(['ping']);return;} catch {}
         }
       }
-      throw Error('Close the legacy SPIN terminal window and reopen the project.');
+      throw Error('Reopen Whirlhouse Terminal and check that its private socket is available.');
     },
     async list(){return JSON.parse(await request(['list-workspaces'])).workspaces;},
     async create(args){await request(['new-workspace',...args]);},
@@ -95,13 +98,14 @@ function transport({app,cli}){
 }
 // The shell only receives trusted executable paths, a fixed operation and a hash.
 // Neither a user task, project name nor a repository path is pasted into a shell.
-function layout({root,engine}){
+function layout({root,engine,trusted}){
   const quote=s=>"'"+s.replaceAll("'","'\\''")+"'";
   const pane=op=>{
     const surface={type:'terminal'};
     if(op!=='terminal'){
       const command=['/usr/bin/env','-i','PATH=/usr/bin:/bin','TERM=xterm-256color',
         process.execPath,__filename,op,digest(root)];
+      if(op==='omp'&&trusted===true)command.push('trusted');
       check(!command.some(value=>/[\x00-\x1f\x7f]/.test(value)),'Invalid local terminal path.');
       surface.command=command.map(quote).join(' ');
     }
@@ -128,7 +132,14 @@ async function resolve(project,bridge,preflight){
   }else{
     await preflight(engine);
     await bridge.create(['--name',title,'--description',description,'--cwd',root,'--focus','true','--layout',layout(project)]);
-    check((await bridge.list()).some(matches),'Check the new terminal’s folder before using it.');
+    // cmux acknowledges layout creation before the shell reports its cwd.
+    // Never retry workspace creation or type into a terminal on a slow start.
+    let matched=false;
+    for(let i=0;i<16;i++){
+      if((await bridge.list()).some(matches)){matched=true;break;}
+      await delay(150);
+    }
+    check(matched,'Check the new terminal’s folder before using it.');
   }
   await bridge.activate();
   return {message:existing?'Switched to your project workspace.':'Opened a project workspace with a second terminal for review.'};
@@ -136,17 +147,17 @@ async function resolve(project,bridge,preflight){
 const opening=new Map();
 async function open(options){
   const project=validProject(options),files=installation();
-  check(files,'Install the SPIN desktop app to use its project terminals.');
+  check(files,'Reinstall Whirlhouse to restore the bundled project terminal.');
   if(opening.has(project.description))return opening.get(project.description);
   const task=resolve(project,transport(files),verify).catch(e=>{
     // Never forward child stderr, process arguments or file paths into the web view.
-    if(e.code||e.cmd||e instanceof SyntaxError)throw Error('Could not open a project terminal. Check that SPIN is installed.');
+    if(e.code||e.cmd||e instanceof SyntaxError)throw Error('Could not open a project terminal. Check the Whirlhouse installation.');
     throw e;
   }).finally(()=>opening.delete(project.description));
   opening.set(project.description,task);
   return task;
 }
-async function runPane(op,hash){
+async function runPane(op,hash,trusted){
   const root=process.cwd();
   check(digest(root)===hash,'Wrong terminal folder.');
   if(process.stdout.isTTY)process.stdout.write('\x1b[2J\x1b[H');
@@ -162,7 +173,7 @@ async function runPane(op,hash){
   }
   check(['omp','codex','claude'].includes(op),'Unknown agent.');
   const file=op==='omp'?binary(op):await verify(op);
-  const plan=op==='omp'?await require('./preview-omp').interactive(file,root):{
+  const plan=op==='omp'?await require('./preview-omp').interactive(file,root,{trusted}):{
     file,env:{...baseEnv(),TERM:'xterm-256color'},
     args:op==='codex'?['--sandbox','workspace-write','--ask-for-approval','on-request',
       '-c','model_provider="openai"','-c','forced_login_method="chatgpt"']:
@@ -181,7 +192,7 @@ if(require.main===module){
   // The fresh shell strips inherited API keys. Restore the local identity
   // for the subscription checks without embedding it in command history.
   Object.assign(process.env,baseEnv());
-  runPane(process.argv[2],process.argv[3]).catch(()=>{
+  runPane(process.argv[2],process.argv[3],process.argv[4]==='trusted').catch(()=>{
     console.error('Could not start this pane. Recheck the project folder and agent sign-in in Whirlhouse.');
     process.exitCode=1;
   });

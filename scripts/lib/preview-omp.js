@@ -7,11 +7,15 @@ const os=require('node:os');
 const path=require('node:path');
 const run=require('node:util').promisify(require('node:child_process').execFile);
 const home=path.join(os.homedir(),'Library/Application Support/Whirlhouse OMP');
-const files=['/Applications/SPIN.app/Contents/Resources/bin/omp','/opt/homebrew/bin/omp','/usr/local/bin/omp'];
+const bundled=path.resolve(__dirname,'../../bin/omp');
+// Installed builds must never silently substitute a different executable. The
+// standalone repository keeps a fallback for local development on this Mac.
+const files=__dirname.includes('.app/Contents/Resources/')?[bundled]:
+  [bundled,'/Applications/SPIN.app/Contents/Resources/bin/omp','/opt/homebrew/bin/omp','/usr/local/bin/omp'];
 const provider='openai-codex';
-const approved=['gpt-5.6-terra','gpt-5.6-sol','gpt-5.5'];
+const approved=['gpt-6.1-terra','gpt-6.2-sol','gpt-6.1-sol','gpt-6-sol','gpt-5.6-terra','gpt-5.6-sol','gpt-5.5','gpt-6-luna','gpt-5.6-luna'];
 const login=['auth-broker','login',provider];
-const common=['--no-session','--no-extensions','--no-rules','--no-skills','--no-title','--no-lsp'];
+const common=['--no-session','--untrusted-project','--offline','--no-context-files','--no-extensions','--no-rules','--no-skills','--no-title','--no-lsp'];
 const connect='Connect OMP with ChatGPT for Whirlhouse.';
 const unavailable='OMP subscription check failed. Reconnect OMP or use direct Codex.';
 function binary(){
@@ -47,52 +51,69 @@ const checkSQL=`SELECT CASE WHEN count(*)=1 AND sum(provider='openai-codex' AND 
 async function inspect(file){
   if(!files.includes(file))return {ready:false,detail:'OMP not installed'};
   const db=path.join(home,'.omp/agent/agent.db');
-  if(!fs.existsSync(db))return {ready:false,detail:connect};
+  let version;
+  try{
+    const {stdout}=await run(file,['--version'],{cwd:os.tmpdir(),env:{HOME:home,PATH:'/usr/bin:/bin'},timeout:8000});
+    version=stdout.trim().match(/^omp\/(\d+\.\d+\.\d+)$/)?.[1];
+  }catch{}
+  if(!version)return {ready:false,detail:'Could not confirm the OMP version.'};
+  if(!fs.existsSync(db))return {ready:false,version,detail:connect};
   try{
     const env=environment(file);
     if(!fs.lstatSync(db).isFile()||fs.realpathSync(db)!==db)throw Error();
     const options={cwd:home,env,timeout:12000,maxBuffer:1024*1024};
     const active=await run('/usr/bin/sqlite3',['-batch','-readonly','-init','/dev/null',db,checkSQL],options);
-    if(active.stdout.trim()!=='1')return {ready:false,detail:connect};
+    if(active.stdout.trim()!=='1')return {ready:false,version,detail:connect};
     const {stdout}=await run(file,['models',provider,'--no-extensions','--json'],options);
     const model=modelFor(JSON.parse(stdout));
-    if(!model)return {ready:false,detail:'No approved ChatGPT model in OMP. Using direct account routing.'};
+    if(!model)return {ready:false,version,detail:'No approved ChatGPT model in OMP. Using direct account routing.'};
     const help=await run(file,['--help'],options);
-    if([...common,'--no-tools','--config','--models','--mode','--approval-mode','--cwd'].some(a=>!help.stdout.includes(a)))
+    if([...common,'--trusted-extension','--tools','--no-pty','--max-time','--no-tools','--config','--models','--mode','--approval-mode','--cwd'].some(a=>!help.stdout.includes(a)))
       throw Error();
-    return {ready:true,model,detail:'ChatGPT via OMP · '+model};
-  }catch{return {ready:false,detail:unavailable};}
+    return {ready:true,version,model,detail:'ChatGPT via OMP · '+model};
+  }catch{return {ready:false,version,detail:unavailable};}
 }
-function overlay(model){
+function overlay(model,trusted=false){
   if(!approved.some(id=>model===provider+'/'+id))throw Error(unavailable);
   return {
     modelRoles:Object.fromEntries(['default','smol','slow','plan','task'].map(role=>[role,model])),
     modelProviderOrder:[provider],enabledModels:[model],
     retry:{enabled:false,modelFallback:false,fallbackChains:{}},
-    codexResets:{autoRedeem:false},advisor:{enabled:false},autolearn:{enabled:false},
-    memories:{enabled:false},mcp:{enableProjectConfig:false},startup:{setupWizard:false}
+    dev:{autoqa:false},codexResets:{autoRedeem:false},advisor:{enabled:false},autolearn:{enabled:false},
+    memories:{enabled:false},mcp:{enableProjectConfig:trusted===true},startup:{setupWizard:false}
   };
 }
-function launch(file,model,root){
+function launch(file,model,root,{trusted=false,managed=false}={}){
   const env=environment(file);
   if(root&&(!path.isAbsolute(root)||!fs.statSync(root).isDirectory()))throw Error('Choose a registered project folder.');
   const cwd=fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()),'spin-omp-'));
   const config=path.join(cwd,'subscription.yml');
   const cleanup=()=>{try{fs.unlinkSync(config);}catch{}try{fs.rmdirSync(cwd);}catch{}};
   try{
-    fs.writeFileSync(config,JSON.stringify(overlay(model)),{mode:0o600,flag:'wx'});
-    const args=[...common,'--config',config,'--model',model,'--models',model];
-    if(root){
+    const full=!!root&&!managed&&trusted===true;
+    fs.writeFileSync(config,JSON.stringify(overlay(model,full)),{mode:0o600,flag:'wx'});
+    const args=[...(full?['--offline']:common),'--config',config,'--model',model,'--models',model];
+    if(managed){
+      // No repository hooks, MCP servers, URL readers, subprocesses or shell.
+      // This exact bundled module supplies all managed project tools.
+      args.push('--cwd',root,'--trusted-extension',require.resolve('./whirlhouse-project-tool'),
+        '--tools','project','--no-pty','--max-time','15m','-p','--mode','json');
+      env.WHIRLHOUSE_WORKTREE=root;
+    }else if(root){
       args.push('--cwd',root,'--approval-mode','always-ask');
       env.TERM='xterm-256color';
     }else args.push('-p','--no-tools','--mode','json');
     return {file,args,cwd,env,model,cleanup};
   }catch(e){cleanup();throw e;}
 }
-async function interactive(file,root){
+async function interactive(file,root,{trusted=false}={}){
   const info=await inspect(file);
   if(!info.ready)throw Error(info.detail);
-  return launch(file,info.model,root);
+  return launch(file,info.model,root,{trusted});
+}
+function build(file,model,root){
+  if(!root)throw Error('Choose a worktree.');
+  return launch(file,model,root,{managed:true});
 }
 async function draft(file,model){
   const info=await inspect(file);
@@ -148,4 +169,4 @@ function decoder(model,runnerError){
     }
   };
 }
-module.exports={binary,login,environment,inspect,interactive,draft,decoder,modelFor,overlay,checkSQL};
+module.exports={binary,build,login,environment,inspect,interactive,draft,decoder,modelFor,overlay,checkSQL};

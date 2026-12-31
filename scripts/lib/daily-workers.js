@@ -292,4 +292,4 @@ function invoke(provider,input,cwd,signal,model,file,session){
     else child.stdin.end(input);
   });
 }
-module.exports={probe,prompt,answer,execute,setupPlan,runnerError};
+module.exports={binaries,environment,probe,prompt,answer,execute,setupPlan,runnerError};

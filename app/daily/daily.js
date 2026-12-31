@@ -74,7 +74,7 @@ function tile(p){
   return `<span class="projectIcon" data-tone="${board.projects.indexOf(p)%4}">${esc(p.name[0]?.toUpperCase())}</span>`;
 }
 let projectOpen=false, routeTimer, routeID=0, setupKey='', checking, saving=false;
-const wh=window.whirlhouse?.({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,getBoard:()=>board,names});
+const wh=window.whirlhouse?.({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,getBoard:()=>board,navigate,names});
 const signed=a=>a.ready&&(a.key!=='omp'||!!wh);
 const agentAction=a=>!a.installed?'Install':a.linked&&!a.ready||a.detail?.startsWith('CLI check')?'Recheck':a.key==='omp'?(wh?'Connect OMP':'Set up'):a.ready?'Account':'Sign in';
 const usageButton=key=>['claude','codex','grok'].includes(key)?button('service','Check usage '+icon('open'),'accent small','usage-'+key):'';
@@ -92,20 +92,22 @@ function drawDock(){
   }).join('')||button(board.paused?'recheck':'settings',board.paused?'Check connected accounts':'Checking agents…');
   const fraction=board.limit?Math.min(100,Math.round(100*board.used/board.limit)):0;
   $('queue').innerHTML=button('settings',board.limit===null?board.used+' starts today · No daily cap':`<span class="track"><i style="width:${fraction}%" class="${fraction===100?'max':''}"></i></span>${board.limit?board.used+' / '+board.limit+' starts':'Manual only'}`)+
-    (board.preview?.once?button('wh-stop','Stop assignment','warn'):button('pause',board.paused?'Resume queue':'Pause queue',board.paused?'warn':'quiet'));
+    (board.preview?.once?button('wh-stop','Stop assignment','warn'):button('pause',board.builder?(board.paused?'Resume tasks':'Pause tasks'):board.paused?'Resume queue':'Pause queue',board.paused?'warn':'quiet'));
+  if(wh&&board.builder)$('queue').insertAdjacentHTML('afterbegin',wh.dock());
   if ($('connections')) $('connections').innerHTML=connectionRows();
 }
 function remaining(){return board.limit===null?Infinity:Math.max(0,board.limit-board.used-board.reserved);}
 function optionsPanel(){
   modal('Agents & limits',`<div id="connections">${connectionRows()}</div>
-    <div class="row between wrap"><small>${board.routing.allowOMP?'Manual OMP enabled':'Signed-in accounts only'} · ${board.routing.handoff?'Suggest backup':'Stop on limits'}</small>${button('routing','Task routing…','primary small')}</div>
+    ${wh?.agentGuide()||''}
+    <div class="row between wrap"><small>${wh?'Draft routing':board.routing.allowOMP?'Manual OMP enabled':'Signed-in accounts only'} · ${board.routing.handoff?'Suggest backup':'Stop on limits'}</small>${button('routing','Task routing…','primary small')}</div>
     ${board.providerStarts.floor?'<small>'+board.providerStarts.floor+' floor requests today. Further floor activity is counted separately.</small>':''}
     <div class="box" id="setupNote">${setupKey?setupText(setupKey):'Grok Build uses cursor-agent. A saved login alone does not confirm Pro or model access. Keep additional usage off with each provider.'}</div>
     <div class="row between"><h3>Open a workspace</h3>${button('recheck',icon('refresh')+' Recheck agents','accent small')}</div>
     <div class="row wrap">${['ChatGPT','Claude','Cursor','Grok'].map(key=>button('launch',(key==='Cursor'?'Grok Build / Cursor':key==='Grok'?'Grok web':key)+icon('open'),'quiet grow',key)).join('')}</div>
     <p>These shortcuts open the app or website without sending a brief. Signing in to a website does not connect its CLI.</p>
     ${button('desktopCheck','Check Grok Build computer use…','quiet')}
-    ${board.limit===null?`<p>${board.used} starts today. The company plan has no daily cap. Provider limits still apply. Pause the queue to stop new work.</p>`:`
+    ${board.limit===null?`<p>${board.used} starts today. The company plan has no daily cap. Provider limits still apply. ${board.builder?'The task queue and CEO Auto run independently.':'Pause the queue to stop new work.'}</p>`:`
     <label class="section">Maximum agent starts per local day<input id="limit" type="number" min="0" max="40" step="1" required value="${board.limit}"></label>
     <p>${board.used} used today. Each attempt counts, even on failure. This limit cannot cap tokens or provider charges. Zero keeps handoffs manual.</p>
     ${button('setLimit','Save limit','primary')}`}`);
@@ -189,13 +191,13 @@ function draw(next) {
   const target=$('target').options.length?$('target').value:'auto';
   $('target').innerHTML=projectOptions(true);
   $('target').value=target==='auto'||project(target)?target:'';
-  const nav=(key,title)=>button('nav',title+`<small>${items(key).length||''}</small>`,key===view?'current':'',key);
-  $('nav').innerHTML=Object.entries(labels).map(([key,label])=>nav(key,icon(key)+`<span class="grow">${label}</span>`)).join('');
+  const nav=(key,title)=>button('nav',title+`<small>${items(key).length+(wh?.count(key)||0)||''}</small>`,key===view?'current':'',key);
+  $('nav').innerHTML=Object.entries(labels).map(([key,label])=>nav(key,icon(key)+`<span class="grow">${label}</span>`)).join('')+(wh?.navigation(view)||'');
   $('projects').innerHTML=board.projects.map(p=>nav(p.id,tile(p)+`<span class="grow ellipsis" title="${esc(p.name)}">${esc(p.name)}</span>`)).join('')||button('folder','＋ Connect folder');
   $('plansButton').textContent=board.savedTeams.length?'My plans · '+board.savedTeams.length+' saved':'My plans';
   const updates=board.navigator.changed;
   $('bottom').innerHTML=button('navigator',icon('spark')+'<span class="grow">Navigator</span><small>'+(board.navigator.thinking?'Busy':updates||'')+'</small>')+button('settings',icon('agents')+'Agents & limits')+(wh?button('wh-workspaces',icon('open')+'Workspaces','',view):button('spin',icon('open')+'Open SPIN floors'));
-  drawList(); drawSide(); drawDock(); hint();
+  drawList(); drawSide(); drawDock(); hint(); wh?.refresh();
   if(board.portfolio&&$('modal').open&&$('watchVersion')){
     const panel=$('modal').querySelector('section[data-portfolio]');
     if(panel)panel.outerHTML=portfolioPanel(board.portfolio);
@@ -234,6 +236,17 @@ function nextAction(c){
 }
 function drawList(){
   const q=$('search').value.trim().toLowerCase(),p=project(view);
+  if(wh&&board.builder){
+    const managing=view===':ceo';
+    $('composer').hidden=$('shortcuts').hidden=managing;
+    $('build').hidden=!board.projects.length;
+    if(managing){
+      $('heading').innerHTML='<h1>CEO</h1>';
+      $('navigator').innerHTML=wh.ceo(q);
+      $('summary').innerHTML=$('list').innerHTML='';
+      return;
+    }
+  }
   $('heading').innerHTML=`<h1>${q?'Search':esc(labels[view]||p?.name||'Work')}</h1>`;
   const rank=c=>needs(c)?0:c.star?1:active(c)?2:c.status==='waiting'?3:c.pin?5:4;
   const rows=q?board.cards.filter(c=>[c.text,c.source,c.result,c.draft,c.feedback,project(c.project)?.name].join(' ').toLowerCase().includes(q)):items(view);
@@ -249,19 +262,21 @@ function drawList(){
     <div class="row between wrap"><b>Owner brief${board.paused?' · Queue paused':''}</b>${board.portfolio?.growth?button('growth','Growth desk '+icon('open'),'quiet small'):''}${button('navigator','View evidence','accent small')}</div>
     <p class="copy">${esc(summary)}</p></div>`:today?nextAction(first):!q&&p?`<div class="row wrap between">
     ${button('project',icon('note')+' Project memory'+(p.attention?' · '+p.attention+' floor alerts':''),'quiet')+(wh?button('wh-workspaces','Open workspace '+icon('open'),'primary',p.id):button('editor','Open in Cursor '+icon('open'),'quiet',p.id))}</div>`:'';
+  const runs=wh?.related(view,q)||'';
+  if(runs)$('navigator').insertAdjacentHTML('beforeend',runs);
   if(first?.group && linked(first.group).length>1){
     const linkedCards=linked(first.group);
     $('navigator').insertAdjacentHTML('beforeend',button('group','Plan report · '+linkedCards.length+' tasks · '+linkedCards.filter(needs).length+' need you '+icon('right'),'quiet small progress',first.group));
   }
   const decisions=today?rest.filter(needs).length:0;
   const title=portfolio?'Project overview':q?'Results':decisions?('Needs you ('+decisions+') · Up next'):today?(rest.length&&rest.every(c=>c.pin)?'Pinned notes':'Up next'):'Work';
-  $('summary').innerHTML=first&&!rest.length?'':`<div class="row between"><h2>${title}</h2><small>${portfolio?board.projects.length+' connected':rest.length+' item'+(rest.length===1?'':'s')}</small></div>`;
+  $('summary').innerHTML=(first||runs)&&!rest.length?'':`<div class="row between"><h2>${title}</h2><small>${portfolio?board.projects.length+' connected':rest.length+' item'+(rest.length===1?'':'s')}</small></div>`;
   if (portfolio) {
     $('list').innerHTML=board.projects.map(p=>button('nav',tile(p)+`<span class="grow ellipsis">${esc(p.name)}<small>${p.source?esc(p.source):'Local folder'}</small></span><small>${p.attention?p.attention+' floor alerts':p.running?p.running+' active':'Open project'}</small>${icon('right')}`,'item',p.id)).join('');
     return;
   }
   $('list').innerHTML=rest.map(c=>button('select',`<span class="symbol ${c.status}">${c.star?'★':icon(c.pin?'note':needs(c)?'review':underway(c)?'waiting':c.status==='done'?'done':'inbox')}</span><span class="grow"><span class="title">${esc(c.text)}</span><small class="ellipsis">${esc(project(c.project)?.name||'Inbox')} · ${esc(c.source)} · ${short(c.updated)}${c.pin?' · Pinned':''}</small></span>${badge(c)}`,'item '+(c.id===selected?'selected':''),c.id)).join('') ||
-    (first||today&&!board.cards.length&&!summary?'':`<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`);
+    (first||runs||today&&!board.cards.length&&!summary?'':`<div class="empty">${q?'No matching work.':view==='review'?'You’re caught up.':view==='today'||p?'Capture a first idea above. It stays on this Mac until you share it.':'Nothing here yet.'}</div>`);
 }
 
 function fileActions(c){
@@ -333,7 +348,7 @@ function drawSide(){
     <p>${list.length} active · ${list.filter(needs).length} need review</p>
     <small class="copy">${esc(p.dir)}</small></div>
     ${button('department','Brief & delegate','primary',p.id)+button('fileChange','Propose a file change…','quiet',p.id)+button('projectTeam','Project routing…','quiet',p.id)+button('direction','Project goal…','quiet',p.id)}
-    ${p.source?`<div class="section stack"><h3>Installed SPIN floor</h3>
+    ${p.source?`<div class="section stack"><h3>${wh?'Project history':'Installed SPIN floor'}</h3>
       <p>${p.running} queued or running · ${p.attention} unresolved alerts, including older jobs.</p>
       ${button('floor','View handoff & receipts','quiet',p.id)}</div>`:''}
     <div class="section stack"><h3>Pinned notes</h3>
@@ -677,9 +692,10 @@ async function showNavigator(){
   };
   modal('Navigator',`<div class="focus stack"><h2>${intro}</h2>
     <p>${total('blocked')} blocked · ${total('review')} for review · ${total('active')} active · ${total('filed')} filed by Navigator</p>
-    <small>Local overview · No model starts. ${board.projects.some(p=>p.floorPaused)?'SPIN floors are paused. Daily reviews are available separately.':'Choose a project to inspect the evidence.'}</small></div>
+    <small>Local overview · No model starts. ${board.builder?'Open CEO for managed builds and project access.':board.projects.some(p=>p.floorPaused)?'SPIN floors are paused. Daily reviews are available separately.':'Choose a project to inspect the evidence.'}</small></div>
     <div class="row wrap">${button('priorities','Plan next steps','primary grow')}${thinking?button('stopAdvice','Stop recommendation','danger'):button('question','Ask for advice…','quiet')}
       ${button('owner','Owner brief','quiet')}${button('navigator','Refresh','quiet')}</div>
+    ${board.builder?button('wh-ceo','Open CEO '+icon('right'),'quiet'):''}
     ${portfolioPanel(board.portfolio)}
     <p id="watchVersion" data-version="${version}" class="box warn" hidden>Work changed. Refresh to see the latest updates.</p>
     ${advice?`<details class="assignment" ${advice.version===version?'open':''}><summary>Last recommendation · ${esc(names[advice.provider])} · ${short(advice.at)}${advice.version!==version?' · Earlier snapshot':''}</summary>
@@ -802,9 +818,10 @@ async function action(op,key) {
       const ready=(board.runners||[]).filter(a=>signed(a)&&!board.holds[a.key]).map(a=>names[a.key]);
       if(wh)return modal('How Whirlhouse works',`
         <div class="focus stack"><b>One project, one goal</b><p>Describe the result you want. Ask or plan splits a larger job into assignments. Check what each agent will receive before starting.</p></div>
+        ${board.builder?'<h3>Build in project</h3><p>Describe one outcome and choose Build in project. An agent works on a separate copy of the code. Open CEO to follow the checks and see the result.</p>':''}
         <h3>Run a team</h3><p>Specialists return their work to a project lead. A reviewer checks the result. Open Navigator for the evidence, the next task and any decisions.</p>
         <h3>Work alongside an agent</h3><p>Open Workspaces for a project terminal and recent commits side by side. Interactive tools run separately from the queue.</p>
-        <h3>Control the pace</h3><p>Run once handles a single planned assignment while the queue is paused. Resume queue allows new work from your active plan. Local branches still need release review.</p>
+        <h3>Control the pace</h3><p>The task queue and CEO builds run independently. In CEO, choose Manage for projects you trust. Review the eligible goals, then run once or enable Auto. Turning off Auto prevents new assignments. Stop queued and running builds individually. Releases need separate checks.</p>
         <div class="row wrap">${button('example','Try an example','primary')}${button('wh-workspaces','Workspaces','quiet')}${button('settings','Agents & limits','quiet')}</div>`);
       return modal('How Daily works',`
         <div class="focus stack"><b>${board.paused?'Queue paused':'Queue enabled'} · ${items('review').length} need review</b>
@@ -1101,7 +1118,7 @@ async function action(op,key) {
       inspect(key);
       return action(({quickReturn:'return',quickBrief:'prepare',quickCopy:'handoff'})[op]);
     case 'refresh':draw(await call('refresh'));await checkAgents();return toast('Projects and agents refreshed');
-    case 'pause':await change('pause',{pause:!board.paused});if(!board.paused)await checkAgents();return toast(board.paused?'Paused after any current step':'Queue resumed');
+    case 'pause':await change('pause',{pause:!board.paused});if(!board.paused)await checkAgents();return toast(board.builder?(board.paused?'Task queue paused. CEO settings are unchanged.':'Task queue resumed'):(board.paused?'Paused after any current step':'Queue resumed'));
     case 'settings':return optionsPanel();
     case 'relink':case 'connect':{
       const agent=board.runners.find(a=>a.key===key);
@@ -1255,6 +1272,11 @@ $('capture').oninput=hint;
 $('refresh').innerHTML=icon('refresh');
 document.addEventListener('keydown',e=>{
   if ($('modal').open || !board || wh&&document.querySelector('.wh-cover')) return;
+  if(view===':ceo'&&e.metaKey&&['Enter','j','n'].includes(e.key)){
+    e.preventDefault();
+    if(e.key==='n')action('wh-build','').catch(err=>toast(err.message));
+    return;
+  }
   if(e.metaKey && e.key==='Enter') {revealCenter();$('save').click();e.preventDefault();}
   if(e.metaKey && e.key==='j') {revealCenter();$('ask').click();e.preventDefault();}
   if(e.metaKey && e.key==='k') {revealCenter();$('search').focus();$('search').select();e.preventDefault();}
@@ -1275,7 +1297,7 @@ $('glass').innerHTML=icon('search');$('import').innerHTML=icon('clip');
     try {const changed=await call('monitor');if(changed)draw(changed);}
     catch {toast('Could not refresh the local project overview.');}
   },60000);
-  if(!board.paused)await checkAgents();
+  if(!board.paused||board.builder?.auto)await checkAgents();
 })().catch(e=>toast(e.message));
 
 })();

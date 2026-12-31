@@ -12,11 +12,11 @@ Ask what changed, split a goal into project briefs and review the results togeth
 
 </div>
 
-## Whirlhouse 6.0 preview
+## Whirlhouse 6.1 preview
 
-Whirlhouse brings the SPIN Daily inbox, Navigator and the original SPIN terminal workspaces together. Use a dedicated project workspace for interactive tools. Give a scoped assignment to a writer and an independent reviewer for a result you can inspect on a local branch.
+Pick a project and describe the change. The CEO coordinates up to two projects at once. Each worker gets a private checkout, another subscription reviews the patch and you get a local Git branch with the checks and decision attached.
 
-Close Daily before opening Whirlhouse. The apps share one queue, one profile lock and the existing pause setting. Split workspaces need the original SPIN app. [Setup and current limits](docs/WHIRLHOUSE.md).
+The Mac app includes OMP, Node and a split terminal. Connect your subscriptions in Agents & limits. Quit SPIN Daily before opening Whirlhouse if you use the shared inbox. [Setup, access and current limits](docs/WHIRLHOUSE.md).
 
 The sections below describe the earlier Daily and SPIN releases, which remain available separately.
 

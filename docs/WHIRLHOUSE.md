@@ -1,33 +1,41 @@
-# Whirlhouse for Mac
+# Whirlhouse 6.1 for Mac
 
-Whirlhouse combines the project inbox from SPIN Daily with split project workspaces. The propeller hat marks the new app. This is a local source preview for macOS 14 or later. Install Node.js 22 or newer and Apple’s command line tools. Quit SPIN Daily before opening it.
+Use **Today → Build in project** to turn a specific request into a local branch. Use **CEO** to manage work across trusted projects. Use **Workspaces** when you want to drive a terminal yourself.
 
-```sh
-bash scripts/build-daily.sh --whirlhouse --test
-open dist/Whirlhouse.app
-```
+## Get started
 
-The app uses a local ad hoc signature. Building it leaves the previous app bundles intact. Whirlhouse and Daily share the same local profile, lock, project registrations, work history and pause setting. For rollback, finish or stop active work, quit Whirlhouse and open Daily. Never open both on the same queue.
+1. [Build the private Mac preview](whirlhouse-runtime.md). This app includes Node, Oh My Pi, TypeScript syntax checking, a split terminal and a WebKit page inspector. Existing SPIN Daily users should quit Daily before opening Whirlhouse. Both use the same profile lock.
+2. Connect a local Git repository with **+**. Have Git installed and configure a repository-local GitHub username and matching no-reply email. The starting point is a committed version. Save changes you want the worker to see in a commit first.
+3. In **Agents & limits**, connect OMP to ChatGPT. Sign in to Claude Code for independent review. Direct Codex is an optional fallback. These direct clients must be installed separately. Their sign-ins stay with their respective clients.
+4. In **CEO**, choose a project and its access level. Start with **Build**. Try a specific assignment such as improving a form’s keyboard navigation and adding a regression test.
+5. Open its history entry to see progress, the affected files, checks, review and diff. A ready branch stays local. Review the saved result before merging or shipping.
 
-## Start small
+## Access
 
-1. Connect a folder with **+**. Write one task in Today. **Save note** stays local.
-2. Open **Agents & limits** and check the connected accounts. Sign into Codex with ChatGPT or Claude Code with Claude.ai. Check any extra usage settings with your provider.
-3. Choose **Ask or plan**. Inspect the project, selected text and team before you start. Specialist results feed the project lead. Open **Navigator** for pending decisions and review history.
-4. For code, choose a committed file. The queue proposes a single replacement for review. A reviewed local branch leaves the checked-out files alone. Publishing and deployments require a separate release process.
+| Project mode | What you grant |
+| --- | --- |
+| Assist | Drafts, planning and review. The project builder is off. |
+| Build | A person can start a specific project assignment in a separate source checkout. |
+| Manage | The CEO can assign new project objectives. Interactive OMP can load trusted local rules, skills, extensions, language services and project MCP servers. |
+| Operate | Also prepare a local release handoff and check the public homepage of a configured site. The release controller still has its own gates. |
 
-## Work alongside an agent
+Choose Manage or Operate only for projects whose tools you trust. Extensions, hooks and MCP servers can run local code. Lowering the permission level cannot stop an already-open terminal. Close those sessions separately.
 
-With the original SPIN app installed, choose **Workspaces** and a project. Open a terminal or select an interactive agent. The second pane shows recent commits. Reopen a workspace to return to it. The terminal window uses SPIN’s original title bar. Interactive agents can access project files and tools under their own permissions. End a session in its terminal. Pausing the queue does not close interactive sessions.
+**Review run** covers one ranked round. **Auto** checks for new eligible goals while Whirlhouse is open. It can run two projects concurrently, makes one revision after specific reviewer feedback, and can retry a held step after a reported subscription reset. It remembers completed, skipped and rejected objectives. Stop an active job from its details. **Turn off Auto** stops new rounds. The older task queue, interactive terminals and direct website inspections have separate controls.
 
-For an existing task, choose **Hand off**, a project terminal and **Copy & open**. Paste the reviewed brief yourself. Use **Add result** to bring back evidence or blockers. Review any selected commit summaries before attaching them. Whirlhouse does not read terminal transcripts.
+A personal folder can use a project direction. An enrolled company project uses a private plan with approved scopes, evidence, holds and verified starting commits. No customer database, deployment credentials, background login service or sample company configuration is bundled.
 
-**Workspaces → Check access** uses a signed Codex installation with Computer Use. It covers the project list and asks Codex to read a fresh challenge in this window. It costs one model start. The check does not authorize other desktop actions.
+## What runs
 
-## How routing works
+- Whirlhouse owns the worktree, Git index, job history and reviewer choice. A worker gets an export of tracked source. Ignored local changes, Git metadata, some large files and common private file types are excluded. Review the project before connecting it. File filters cannot guarantee that a repository contains no sensitive information.
+- Managed OMP and Claude receive a scoped file tool. Direct Codex receives scoped workspace permissions. Interactive OMP exposes broader capabilities in trusted projects. Model providers receive the relevant source, prompt and diff.
+- Whirlhouse prefers OMP with ChatGPT. A recognized launch failure can route to direct Codex. A ChatGPT limit holds both. Claude can continue from the edited files. If the other subscription is unavailable, the review waits. The new agent gets the task and checkout, without the prior model’s private reasoning.
+- Local checks cover Git whitespace, selected script syntax, TypeScript and JSX parsing, and focused dependency-free Node tests on macOS. Verify project-specific builds, types, browser behavior and release requirements separately. A managed proposal is limited to 48 files and a 64 KB text diff.
+- **Inspect site** uses two script-free WebKit views of a configured HTTPS homepage. It reports width, overflow, main headings and visible actions. This does not establish behavior after hydration. **Check access** uses a signed Codex client to inspect a one-time window challenge. Other desktop work stays interactive.
+- **Workspaces** opens the bundled terminal with recent commits alongside a shell or agent. A terminal session has its own permissions and does not automatically forward its transcript to the CEO.
 
-Connect OMP through **Agents & limits** with ChatGPT. Whirlhouse keeps that login in its own private OMP profile. Codex assignments prefer the connected OMP route. If it cannot start, a signed-in direct Codex installation can take over. Both use the same subscription. Usage limits apply to both. A different account must review a file change. Grok Build stays out of automated assignments unless the plan explicitly confirms included usage.
+## Recovery
 
-A configured portfolio can rank enrolled assignments. **Run once** in Today lets a paused queue check one assignment, skip unnecessary work or return a reviewed proposal. The permission ends with that assignment or when the app closes. **Resume queue** enables background processing of eligible work. Waiting for a different subscription to reset is sometimes necessary. The queue does not invent new release permissions.
+An interrupted job appears under **Needs you**. Resume uses its private checkout. If the review was interrupted, the coordinator checks the saved patch again and resumes review. A changed base, changed permission or altered checkpoint requires inspection. Accepted branches remain in Git even after the disposable copy is removed.
 
-The profile remains under Application Support in SPIN Daily. The app reads SPIN’s project registry. It does not start the old dispatcher. Keep secrets out of notes, drafts and handoffs.
+[Runtime versions, build and update process](whirlhouse-runtime.md)

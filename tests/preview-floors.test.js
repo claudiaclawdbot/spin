@@ -48,6 +48,27 @@ test('one split workspace per project root and engine, no shell input on reuse',
   await open('codex');
   assert.equal(cli.items.length,3);
 });
+test('an asynchronous shell directory report does not duplicate the split workspace',async t=>{
+  const options=fixture(t),cli=bridge();
+  let shown=0;
+  cli.list=()=>++shown<3?[]:cli.items;
+  await floors.resolve(floors.validProject(options),cli,()=>{});
+  assert.deepEqual(cli.events,['connect','create','activate']);
+  assert.equal(shown,3);
+});
+test('OMP trust applies only to the chosen project session and never to a subsequent restricted workspace',async t=>{
+  const options=fixture(t),cli=bridge();
+  const open=trusted=>floors.resolve(floors.validProject({...options,engine:'omp',trusted}),cli,()=>{});
+  await open(true);
+  await open('true');
+  await open(false);
+  assert.equal(cli.items.length,2);
+  const [trusted,restricted]=cli.items;
+  assert.match(trusted.layout.children[0].pane.surfaces[0].command,/'trusted'$/);
+  assert.doesNotMatch(trusted.layout.children[1].pane.surfaces[0].command,/'trusted'/);
+  assert.doesNotMatch(restricted.layout.children[0].pane.surfaces[0].command,/'trusted'/);
+  assert.notEqual(trusted.description,restricted.description);
+});
 test('reject invalid engine, linked directories and failed subscription checks',async t=>{
   const item=fixture(t),cli=bridge(),link=item.root+'-link';
   fs.symlinkSync(item.root,link);
