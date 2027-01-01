@@ -376,7 +376,7 @@ function session({home,org,execute=workers.execute,notify=()=>{},preview=process
     if(!data)return;
     if(builder){
       const b=builder.status();
-      data.builder={auto:b.auto,projects:b.projects.map(({project,mode,rank,eligible,outlook})=>({project,mode,rank,eligible,outlook})),
+      data.builder={auto:b.auto,projects:b.projects.map(({project,mode,rank,eligible,outlook,business})=>({project,mode,rank,eligible,outlook,business})),
         jobs:b.jobs.filter((j,i)=>i<40||j.experiment&&j.status==='ready').map(({id,project,kind,stage,status,provider,reviewer,commit,branch,at,experiment})=>({id,project,kind,stage,status,provider,reviewer,commit,branch,at,experiment:experiment?.kind}))};
     }
     const file=path.join(home,'portfolio-report.json');

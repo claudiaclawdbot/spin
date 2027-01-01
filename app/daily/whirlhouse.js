@@ -37,10 +37,14 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
     });
   }
   const count=view=>inView(view).length;
-  const indicator=j=>`<span class="pill ${running(j)?'running':resumable(j)||j.status==='rejected'?'blocked':j.status==='ready'?'done':'open'}">${j.status==='running'?'<i class="dot on"></i>':''}${esc(states[j.status]||j.status)}</span>`;
+  const deployed=j=>{
+    const release=projectPlan(j.project)?.business?.release;
+    return release?.job&&release.job===j.id?release:null;
+  };
+  const indicator=j=>`<span class="pill ${running(j)?'running':resumable(j)||j.status==='rejected'?'blocked':j.status==='ready'?'done':'open'}">${j.status==='running'?'<i class="dot on"></i>':''}${deployed(j)?'Live':esc(states[j.status]||j.status)}</span>`;
   const projectBadge=p=>`<span class="projectIcon" data-tone="${getBoard().projects.indexOf(project(p.project))%4}">${esc(project(p.project)?.name[0]?.toUpperCase()||'•')}</span>`;
   const jobLink=j=>button('wh-job',`${projectBadge(j)}<span class="grow"><span class="title">${esc(j.goal)}</span>
-     <small>${projectName(j.project)}${j.provider?' · '+agentName(j.provider):''}${j.stage?' · '+esc(j.stage):''}${j.commit?' · '+esc(j.commit.slice(0,8)):''}</small></span>${indicator(j)}${icon('right')}`,'item wh-item',j.id);
+     <small>${projectName(j.project)}${j.provider?' · '+agentName(j.provider):''}${j.stage?' · '+esc(deployed(j)?.stage||j.stage):''}${j.commit?' · '+esc(j.commit.slice(0,8)):''}</small></span>${indicator(j)}${icon('right')}`,'item wh-item',j.id);
   function navigation(view){
     if(!builder())return '';
     const n=count('waiting');
@@ -82,9 +86,9 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
     const r=x.release,m=x.metric;
     return `<section class="wh-business" aria-label="Release and commercial measurement">
       <h4>Release &amp; measurement</h4>
-      ${r?`<div><b>Release:</b> ${esc(r.stage||'Unknown')}${r.revision?' · '+esc(r.revision.slice(0,8)):''}</div>${r.detail?'<p>'+esc(r.detail)+'</p>':''}`:''}
-      ${m?`<div><b>${esc(m.label||'Measurement')}:</b> ${m.value==null?'Unknown':esc(String(m.value))}${m.period?' · '+esc(m.period):''}</div>${m.detail?'<p>'+esc(m.detail)+'</p>':''}`:''}
-      ${x.next?'<div><b>Next:</b> '+esc(x.next)+'</div>':''}
+      ${r?`<div><b>Release</b> · ${esc(r.stage||'Unknown')}${r.revision?' · '+esc(r.revision.slice(0,8)):''}</div>${r.detail?'<p>'+esc(r.detail)+'</p>':''}`:''}
+      ${m?`<div><b>${esc(m.label||'Measurement')}</b> · ${m.value==null?'Unknown':esc(String(m.value))}${m.period?' · '+esc(m.period):''}</div>${m.detail?'<p>'+esc(m.detail)+'</p>':''}`:''}
+      ${x.next?'<div><b>Next</b> · '+esc(x.next)+'</div>':''}
       ${x.at?'<small>Updated <time datetime="'+esc(x.at)+'">'+esc(new Date(x.at).toLocaleString())+'</time></small>':''}
     </section>`;
   }
@@ -99,7 +103,7 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
         p.mode==='assist'?'':button('wh-build','Build…','accent small',p.project);
       return `<div class="row wrap wh-project">
         ${projectBadge(p)}<div class="grow"><h3>${projectName(p.project)}</h3>
-          ${p.outlook?opportunity(p):p.goal?'<p>'+esc(p.goal)+'</p>':''}
+          ${p.outlook?opportunity(p):p.goal&&!p.business?'<p>'+esc(p.goal)+'</p>':''}
           ${!p.outlook&&p.signal?'<small>'+esc(p.signal)+'</small>':''}
           ${p.outlook&&!live&&!p.eligible?'':'<small class="accent">'+(live?'In progress':p.eligible&&trusted(p.mode)?'Eligible for the next run':esc(p.reason||'Waiting for a new goal'))+'</small>'}
           ${business(p)}</div>
@@ -109,7 +113,8 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
     const stamp=all.find(p=>p.outlook?.at)?.outlook.at;
     const caption=active?active+' active build'+(active===1?'':'s'):ready?ready+' project'+(ready===1?'':'s')+' ready':stamp?'Watching for new evidence':'Choose what to delegate';
     return `<section class="wh-brief"><div class="stack grow"><div class="row wrap"><span class="wh-label">${icon('spark')}${b.auto?'Auto on':'Manual dispatch'}</span> <small>${active?ready+' ready · ':''}${all.length} connected</small></div>
-       <h2>${caption}</h2><p>${b.auto?'Auto starts new eligible goals while Whirlhouse is open, even with the task queue paused. Turn off Auto to stop new assignments.':
+       <h2>${caption}</h2>
+       ${all.some(p=>p.business)?'<strong>'+all.filter(p=>p.business?.release?.job).length+' live after review · '+all.filter(p=>p.business?.metric?.value!=null).length+' of '+all.filter(p=>p.business).length+' metrics connected</strong>':''}<p>${b.auto?'Auto starts new eligible goals while Whirlhouse is open, even with the task queue paused. Turn off Auto to stop new assignments.':
         'Choose Manage or Operate for trusted projects. Review one round or turn on Auto for new goals. Results stay local for review.'}</p>
        </div><div class="row wh-actions wrap">
        ${ready?button('wh-wave','Review run '+icon('right'),'primary small'):''}
@@ -198,7 +203,7 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
     const events=(j.events||[]).slice().reverse().map(e=>`<li><time>${esc(new Date(e.at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}))}</time><span>${esc(e.message)}</span></li>`).join('');
     return `<div class="focus stack">
       <div class="row wrap between"><h3>${projectName(j.project)}</h3>${indicator(j)}</div>
-      <div class="copy">${esc(j.goal)}</div><small role="status">${[j.ceo?'CEO assignment':'',agentName(j.provider),esc(j.stage)].filter(Boolean).join(' · ')}</small></div>
+      <div class="copy">${esc(j.goal)}</div><small role="status">${[j.ceo?'CEO assignment':'',agentName(j.provider),esc(deployed(j)?.stage||j.stage)].filter(Boolean).join(' · ')}</small></div>
       ${j.experiment?'<div class="box stack"><b>'+esc(j.experiment.metric)+'</b><small>Compare only after a verified release and a complete observation week.</small></div>':''}
       ${j.error?'<div class="box danger copy">'+esc(j.error)+'</div>':''}
       ${j.retryAt&&j.status==='blocked'?'<small>Subscription reset · '+esc(new Date(j.retryAt).toLocaleString())+'</small>':''}
@@ -206,7 +211,7 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
       ${!j.branch&&j.hash&&!running(j)?button('wh-diff','View saved changes','quiet small',j.id):''}
       ${j.branch?`<div class="box stack"><h3>Local branch</h3><div class="copy">${esc(j.branch)}${j.commit?' · '+esc(j.commit.slice(0,10)):''}</div>
           <div class="row wrap">${button('wh-copy',icon('copy')+' Copy branch','quiet small',j.id)}${j.commit?button('wh-diff','View changes','quiet small',j.id):''}</div></div>`:''}
-      ${j.release?'<p>Prepared for release review. No deployment.</p>':''}
+      ${deployed(j)?business(projectPlan(j.project)):j.release?'<p>Release review prepared. Live status unverified.</p>':''}
       ${evidence('Files',j.files)}${evidence('Checks',j.checks)}
       ${j.review?'<h3>Review'+(j.reviewer?' · '+agentName(j.reviewer):'')+'</h3><div class="copy">'+esc(j.review)+'</div>':''}
       ${resumable(j)?'<p>'+(j.kind==='site'?'Resume to repeat this site check.':j.checkpoint?'Verification saved. Resume to continue from saved changes.':'Resume to continue this assignment in its original project.')+'</p>':''}
@@ -242,7 +247,7 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
       return `<section class="wh-brief"><div class="grow stack">
         <div class="wh-label">${icon('spark')}CEO · ${projectName(primary.project)}</div>
         <h2>${esc(recent?.experiment.label||primary.outlook.decision)}</h2>
-        ${opportunity(primary)}</div>
+        ${opportunity(primary)}${business(primary)}</div>
         <div class="stack">${button('wh-ceo','Open CEO '+icon('right'),'primary small')}
         ${recent?button('wh-job',running(recent)?'View progress':'Review result','quiet small',recent.id):''}
         ${plan.growth?button('growth','Growth desk '+icon('open'),'accent small'):''}</div></section>`;

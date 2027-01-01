@@ -1,4 +1,4 @@
-# Whirlhouse 6.2.1 for Mac
+# Whirlhouse 6.3 for Mac
 
 Use **Today → Build in project** to turn a specific request into a local branch. Use **CEO** to manage work across trusted projects. Use **Workspaces** when you want to drive a terminal yourself.
 
@@ -32,6 +32,15 @@ For an enrolled project, open **CEO** to see the evidence, decision and next ste
 With Auto enabled and the app open, the existing coordinator requests a refresh when observations reach six hours old. It makes this decision locally, without spending a model call. Missing or stale counts cannot trigger a funnel assignment. A readiness failure or unresolved support signal takes priority.
 
 A reviewed branch waits for release verification. When the deployed version changes and the observed result matches, Whirlhouse starts a seven-day observation window. Low volume gets up to four separate weekly looks. Counts represent events. They cannot establish unique users, revenue or why an outcome changed. A different follow-up needs an approved, current source version and a supported signal. Turning off Auto stops new requests and automatic assignments.
+
+## Follow a release
+
+In **CEO**, open a project to see its last verified release, the commercial metric, its time window and what needs attention. A zero is an observed count. **Unknown** means the observation is unavailable or too old. A project can have a healthy public site with no demand data or an unresolved launch hold. A supervisor can connect read-only aggregate evidence while code changes remain disabled.
+
+1. A separate subscription reviews the worker’s change. Local checks and the branch stay with the assignment.
+2. The private controller verifies the exact source, CI, authority and rollback evidence. Only a separate supervised deployment can put the change online. The desktop app has no production credential.
+3. A matching release record, current full-traffic deployment and public checks let the app label the build **Live**. A stale observation, conflicting version or failed check prevents a live label.
+4. Review complete weekly readings with the original baseline. A change in event counts alone cannot tell you what caused it.
 
 ## What runs
 

@@ -19,8 +19,8 @@ if [[ "${1:-}" == --whirlhouse ]]; then
   name=Whirlhouse
   identifier=app.whirlhouse.mac
   binary=Whirlhouse
-  version=6.2.1
-  build=60201
+  version=6.3.0
+  build=60300
   preview=1
 fi
 app="$tmp/$name.app"

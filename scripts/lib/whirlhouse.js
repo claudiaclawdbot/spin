@@ -56,8 +56,9 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
       const rule=match?{...anchor,site:match.site,build:match.build}:anchor;
       const mode=data().modes[p.id]?.dir===p.dir?data().modes[p.id].mode:'assist';
       const enrolled=watched&&match&&!anchor.hold&&mode==='operate';
-      const observation=enrolled&&snapshot?.rows.find(r=>r.id===p.source&&r.head===anchor.base);
+      const observation=(enrolled||watched&&match?.observeOnly&&mode==='assist')&&snapshot?.rows.find(r=>r.id===p.source&&r.head===anchor.base);
       const jobs=data().jobs.filter(j=>j.project===p.id&&j.kind==='build'&&j.ceo);
+      const business=observation?require('./whirlhouse-business').business(observation,snapshot,match,jobs):undefined;
       const decision=enrolled?decisions.assessment({row:observation,base:anchor.base,scopes:match.opportunities,
         jobs,at:snapshot?.at,prior:data().learning,stale:snapshot?.stale}):null;
       const previous=jobs.find(j=>j.experiment&&j.head===anchor?.base);
@@ -85,11 +86,12 @@ function create({home,get,change,projects,plan,report,runners,blocked,stopped,re
         (p.source&&cfg&&(!rule||!cfg.enabled)?'Check the project registration and portfolio plan.':'')||
         (data().jobs.some(j=>j.project===p.id&&busy(j))?'Work in progress.':'')||
         (mode==='assist'?'Choose Build or higher for local changes.':'');
-      const suspended=enrolled&&!current&&['Wait','Protect','Verify','Measure','Delivery','Release review','Review','In progress'].includes(decision.decision);
+      const suspended=enrolled&&!current&&(['Wait','Protect','Verify','Measure','Delivery','Release review','Review','In progress'].includes(decision.decision)||
+        (match.releasedJob&&!['Measure','Evaluate'].includes(business?.release.stage)));
       const why=reason||(suspended?decision.next:waiting?'Waiting for fresh evidence of drop-off.':mode==='build'?'Manual builds only.':!goal?rule?'Awaiting a new business objective.':'Set a project direction first.':current?'Already assigned. Review the latest result.':'');
       const {task:internal,experiment:proposal,...outlook}=decision||{};
       tasks.push({p,rule,key,task,mode,reason,experiment,row:{project:p.id,mode,goal,site,rank,signal,reason:why,eligible:!why,
-        outlook:decision?outlook:undefined}});
+        business,outlook:decision?outlook:undefined}});
     }
     return tasks.sort((a,b)=>b.row.rank-a.row.rank);
   }

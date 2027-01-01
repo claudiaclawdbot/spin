@@ -12,7 +12,7 @@ Ask what changed, split a goal into project briefs and review the results togeth
 
 </div>
 
-## Whirlhouse 6.2.1 preview
+## Whirlhouse 6.3 preview
 
 Pick a project and describe the change. The CEO coordinates up to two projects at once. Each worker gets a private checkout, another subscription reviews the patch and you get a local Git branch with the checks and decision attached.
 

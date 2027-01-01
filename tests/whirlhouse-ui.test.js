@@ -68,3 +68,26 @@ test('site check requires Operate and a separate confirmation',async()=>{
   await ui.action('wh-inspect','first');
   assert.equal(JSON.stringify(calls),JSON.stringify([['inspectSite',{project:'first'}]]));
 });
+
+test('commercial cards distinguish no count from zero and omit unverified launches',()=>{
+  const {ui,builder}=fixture();
+  const {business}=require('../scripts/lib/whirlhouse-business');
+  const plan={head:'a'.repeat(40),releasedJob:'one'};
+  const lifecycle={candidate:plan.head,reviewed:true,ci:plan.head,approval:plan.head,rollback:true,held:false,
+    live:{commit:plan.head,healthy:true,fullTraffic:true,outputMatches:true,deployed:'2026-01-01T01:00:00Z'}};
+  const row={head:plan.head,lifecycle,shipped:'one',metric:{value:0,label:'Active',detail:'<private>'}};
+  const render=(changes={},jobs=[],stale=false)=>business({...row,...changes},{at:'2026-01-01T02:00:00Z',stale},plan,jobs);
+  const jobs=[{id:'one',status:'ready',commit:'b'.repeat(40),reviewer:'claude'}];
+  assert.equal(render().release.stage,'Review');
+  assert.equal(render({},jobs,true).metric.value,null);
+  assert.equal(render({shipped:'mismatch'},jobs).release.stage,'Check');
+  const value=render({},jobs);
+  assert.equal(value.release.stage,'Measure');
+  builder.projects[0].business=value;
+  builder.projects[1].business=render({metric:{value:null,label:'Usage'}});
+  const content=ui.ceo('');
+  assert.match(content,/1 live after review · 1 of 2 metrics connected/);
+  assert.match(content,/Active<\/b> · 0/);
+  assert.match(content,/Usage<\/b> · Unknown/);
+  assert.doesNotMatch(content,/<private>/);
+});

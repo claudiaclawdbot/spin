@@ -88,6 +88,7 @@ function assessment({row,base,scopes={},jobs,at,prior,stale=false}){
       'Keep promotion paused. Verify '+(gaps.slice(0,4).join(', ')||'the public service')+'.',info);
   }
   if(page.http!==200||row.path===false)return details('Investigate','A public journey check failed','Confirm the public path before changing acquisition.',info);
+  if(row.supportOpen>0)return details('Protect','Support records need review','Keep promotion paused until the backlog is understood.',info);
   if(valid(w)&&(w.open_now||w.refunded_records))return details('Protect','Support or refund activity needs review','Check delivery first. Keep promotion on hold.',info);
   if(j&&j.status==='ready'){
     const measured=prior?.[j.id];
