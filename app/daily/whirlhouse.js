@@ -76,6 +76,18 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
       <span>${esc(x.reason)}</span></div><p>${esc(x.next)}</p>
       ${metrics}${m?.due?'<small>Compare on '+esc(new Date(m.due).toLocaleDateString())+'</small>':''}</div>`;
   }
+  function business(p){
+    const x=p.business;
+    if(!x)return '';
+    const r=x.release,m=x.metric;
+    return `<section class="wh-business" aria-label="Release and commercial measurement">
+      <h4>Release &amp; measurement</h4>
+      ${r?`<div><b>Release:</b> ${esc(r.stage||'Unknown')}${r.revision?' · '+esc(r.revision.slice(0,8)):''}</div>${r.detail?'<p>'+esc(r.detail)+'</p>':''}`:''}
+      ${m?`<div><b>${esc(m.label||'Measurement')}:</b> ${m.value==null?'Unknown':esc(String(m.value))}${m.period?' · '+esc(m.period):''}</div>${m.detail?'<p>'+esc(m.detail)+'</p>':''}`:''}
+      ${x.next?'<div><b>Next:</b> '+esc(x.next)+'</div>':''}
+      ${x.at?'<small>Updated <time datetime="'+esc(x.at)+'">'+esc(new Date(x.at).toLocaleString())+'</time></small>':''}
+    </section>`;
+  }
   function ceo(q){
     const b=builder(),all=b.projects,ready=eligible().length,active=count('waiting');
     const tasks=inView(':ceo',q).sort((a,b)=>Number(running(b))-Number(running(a)));
@@ -89,7 +101,8 @@ window.whirlhouse=({$,button,icon,esc,call,modal,toast,draw,checkAgents,project,
         ${projectBadge(p)}<div class="grow"><h3>${projectName(p.project)}</h3>
           ${p.outlook?opportunity(p):p.goal?'<p>'+esc(p.goal)+'</p>':''}
           ${!p.outlook&&p.signal?'<small>'+esc(p.signal)+'</small>':''}
-          ${p.outlook&&!live&&!p.eligible?'':'<small class="accent">'+(live?'In progress':p.eligible&&trusted(p.mode)?'Eligible for the next run':esc(p.reason||'Waiting for a new goal'))+'</small>'}</div>
+          ${p.outlook&&!live&&!p.eligible?'':'<small class="accent">'+(live?'In progress':p.eligible&&trusted(p.mode)?'Eligible for the next run':esc(p.reason||'Waiting for a new goal'))+'</small>'}
+          ${business(p)}</div>
         <div class="row wrap">${p.mode==='operate'&&p.site?button('wh-site','Inspect site','accent small',p.project):''}${cta}${scopeButton(p)}</div>
       </div>`;
     }).join('');
